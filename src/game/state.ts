@@ -2,13 +2,21 @@
  * Global story state for Before Dawn.
  *
  * Doubt (0–100) drives the visor breakdown. Trust tracks how Lena and Theo
- * feel about Aren and gates help in Act 4 and the endings. See the design doc,
+ * feel about Aren and gates help in Act 4 and the endings. Flags record
+ * choices. Chapter + step say where the player resumes. See the design doc,
  * "Core mechanic" and "Choices, consequences and endings".
  */
 
 export type TrustLevel = "low" | "medium" | "high";
 export type Companion = "lena" | "theo";
 export type VisorStage = "clean" | "flicker" | "fracture" | "broken";
+
+export const CHAPTERS = ["prologue", "act1", "act2", "act3", "memory", "act4", "tower", "finale"] as const;
+export type ChapterId = (typeof CHAPTERS)[number];
+
+export function isChapterId(value: unknown): value is ChapterId {
+  return typeof value === "string" && (CHAPTERS as readonly string[]).includes(value);
+}
 
 export interface Vec3Like {
   x: number;
@@ -19,11 +27,10 @@ export interface Vec3Like {
 export interface StateSnapshot {
   doubt: number;
   trust: Record<Companion, TrustLevel>;
-  /** Id of the last checkpoint reached, or null at a fresh start. */
-  checkpoint: string | null;
-  /** Where the player stands when they respawn at that checkpoint. */
-  respawn: Vec3Like | null;
-  respawnYaw: number;
+  /** The chapter being played. */
+  chapter: ChapterId;
+  /** The step (checkpoint) inside the chapter to resume from, or null for its start. */
+  step: string | null;
   /** One-off story facts, e.g. "act2.lenaHidden". */
   flags: Record<string, boolean>;
 }
@@ -31,9 +38,10 @@ export interface StateSnapshot {
 export type StateEvent =
   | { type: "doubt"; value: number; stage: VisorStage; previousStage: VisorStage }
   | { type: "trust"; who: Companion; value: TrustLevel }
-  | { type: "checkpoint"; id: string }
+  | { type: "checkpoint"; chapter: ChapterId; step: string | null }
   | { type: "flag"; name: string; value: boolean }
-  | { type: "reset" };
+  | { type: "reset" }
+  | { type: "load" };
 
 type Listener = (event: StateEvent) => void;
 
@@ -51,9 +59,8 @@ export function defaultSnapshot(): StateSnapshot {
   return {
     doubt: 0,
     trust: { lena: "medium", theo: "medium" },
-    checkpoint: null,
-    respawn: null,
-    respawnYaw: 0,
+    chapter: "prologue",
+    step: null,
     flags: {},
   };
 }
@@ -74,16 +81,12 @@ export class GameState {
     return visorStageFor(this.data.doubt);
   }
 
-  get checkpoint(): string | null {
-    return this.data.checkpoint;
+  get chapter(): ChapterId {
+    return this.data.chapter;
   }
 
-  get respawn(): Vec3Like | null {
-    return this.data.respawn;
-  }
-
-  get respawnYaw(): number {
-    return this.data.respawnYaw;
+  get step(): string | null {
+    return this.data.step;
   }
 
   trust(who: Companion): TrustLevel {
@@ -107,6 +110,11 @@ export class GameState {
     this.setDoubt(this.data.doubt + amount);
   }
 
+  /** Raises Doubt to at least `value`. Story beats use this so they never lower it. */
+  atLeastDoubt(value: number): void {
+    if (this.data.doubt < value) this.setDoubt(value);
+  }
+
   setTrust(who: Companion, value: TrustLevel): void {
     if (this.data.trust[who] === value) return;
     this.data.trust[who] = value;
@@ -126,17 +134,23 @@ export class GameState {
     this.emit({ type: "flag", name, value });
   }
 
-  reachCheckpoint(id: string, respawn: Vec3Like, yaw: number): void {
-    if (this.data.checkpoint === id) return;
-    this.data.checkpoint = id;
-    this.data.respawn = { x: respawn.x, y: respawn.y, z: respawn.z };
-    this.data.respawnYaw = yaw;
-    this.emit({ type: "checkpoint", id });
+  /** Records where the player resumes. Saving listens for this. */
+  reachCheckpoint(chapter: ChapterId, step: string | null): void {
+    if (this.data.chapter === chapter && this.data.step === step) return;
+    this.data.chapter = chapter;
+    this.data.step = step;
+    this.emit({ type: "checkpoint", chapter, step });
   }
 
   reset(): void {
     this.data = defaultSnapshot();
     this.emit({ type: "reset" });
+  }
+
+  /** Replaces everything, e.g. to rewind a failed step to how it began. */
+  load(snapshot: StateSnapshot): void {
+    this.data = structuredClone(snapshot);
+    this.emit({ type: "load" });
   }
 
   snapshot(): StateSnapshot {

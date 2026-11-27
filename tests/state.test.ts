@@ -56,11 +56,11 @@ describe("GameState", () => {
 
   it("returns snapshots that can't modify the state", () => {
     const state = new GameState();
-    state.reachCheckpoint("yard-gate", { x: 1, y: 0, z: 2 }, 0.5);
+    state.setFlag("a");
     const snap = state.snapshot();
-    snap.respawn!.x = 99;
+    snap.flags.a = false;
     snap.trust.lena = "low";
-    expect(state.respawn).toEqual({ x: 1, y: 0, z: 2 });
+    expect(state.flag("a")).toBe(true);
     expect(state.trust("lena")).toBe("medium");
   });
 
@@ -71,6 +71,28 @@ describe("GameState", () => {
     state.reset();
     expect(state.doubt).toBe(0);
     expect(state.flag("act2.lenaHidden")).toBe(false);
-    expect(state.checkpoint).toBeNull();
+    expect(state.chapter).toBe("prologue");
+    expect(state.step).toBeNull();
+  });
+
+  it("raises doubt with atLeastDoubt but never lowers it", () => {
+    const state = new GameState();
+    state.atLeastDoubt(30);
+    state.atLeastDoubt(10);
+    expect(state.doubt).toBe(30);
+  });
+
+  it("records checkpoints and loads snapshots", () => {
+    const state = new GameState();
+    const events: StateEvent[] = [];
+    state.on((e) => events.push(e));
+    state.reachCheckpoint("act2", "square");
+    state.reachCheckpoint("act2", "square");
+    expect(events).toEqual([{ type: "checkpoint", chapter: "act2", step: "square" }]);
+    const before = state.snapshot();
+    state.setDoubt(90);
+    state.load(before);
+    expect(state.doubt).toBe(0);
+    expect(state.step).toBe("square");
   });
 });

@@ -41,6 +41,10 @@ export class Input {
   /** True while the player wants to run. */
   running = false;
   aiming = false;
+  /** Look speed multiplier from settings. */
+  sensitivity = 1;
+  invertY = false;
+  private useHeld = false;
 
   private look = { x: 0, y: 0 };
   private fireQueued = false;
@@ -51,7 +55,10 @@ export class Input {
   private enabled = false;
   private touchAimToggle = false;
 
-  constructor(private canvas: HTMLCanvasElement, private overlay: HTMLElement) {
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private overlay: HTMLElement,
+  ) {
     this.touch = isTouchDevice();
     this.bindKeyboardAndMouse();
     if (this.touch) this.buildTouchControls();
@@ -65,6 +72,10 @@ export class Input {
       this.stickMove = { x: 0, y: 0 };
       this.look = { x: 0, y: 0 };
       this.aiming = false;
+      this.useHeld = false;
+      this.fireQueued = false;
+      this.crouchQueued = false;
+      this.interactQueued = false;
       this.touchAimToggle = false;
       this.overlay.querySelector('[data-btn="aim"]')?.classList.remove("is-on");
     }
@@ -104,9 +115,22 @@ export class Input {
 
   /** Look movement since the last call, in radians. */
   consumeLook(): { x: number; y: number } {
-    const out = this.look;
+    const out = { x: this.look.x * this.sensitivity, y: this.look.y * this.sensitivity * (this.invertY ? -1 : 1) };
     this.look = { x: 0, y: 0 };
     return out;
+  }
+
+  /** True while E or the USE button is held (for "hold to resist"). */
+  get interactHeld(): boolean {
+    return this.keys.has("KeyE") || this.useHeld;
+  }
+
+  /** Shows or hides the touch fire/aim buttons when the rifle is slung. */
+  setWeaponButtons(visible: boolean): void {
+    for (const name of ["aim", "fire"]) {
+      const el = this.overlay.querySelector<HTMLElement>(`[data-btn="${name}"]`);
+      if (el) el.hidden = !visible;
+    }
   }
 
   consumeFire(): boolean {
@@ -243,14 +267,20 @@ export class Input {
         el.classList.add("is-pressed");
         onPress(el);
       });
-      const release = () => el.classList.remove("is-pressed");
+      const release = () => {
+        el.classList.remove("is-pressed");
+        if (name === "interact") this.useHeld = false;
+      };
       el.addEventListener("pointerup", release);
       el.addEventListener("pointercancel", release);
       el.addEventListener("pointerleave", release);
     };
     button("fire", () => (this.fireQueued = true));
     button("crouch", () => (this.crouchQueued = true));
-    button("interact", () => (this.interactQueued = true));
+    button("interact", () => {
+      this.interactQueued = true;
+      this.useHeld = true;
+    });
     button("aim", (el) => {
       this.touchAimToggle = !this.touchAimToggle;
       el.classList.toggle("is-on", this.touchAimToggle);

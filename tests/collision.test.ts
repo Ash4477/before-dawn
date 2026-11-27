@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxFromCenter, nearCover, resolveCircle } from "../src/engine/collision";
-import { checkpointToReach, type CheckpointZone } from "../src/game/checkpoints";
+import { boxFromCenter, nearCover, resolveCircle, sightBlocked } from "../src/engine/collision";
 
 describe("resolveCircle", () => {
   const wall = boxFromCenter(0, 0, 2, 2, 2); // x and z from -1 to 1
@@ -37,24 +36,11 @@ describe("nearCover", () => {
   });
 });
 
-describe("checkpointToReach", () => {
-  const zone = (id: string, order: number, x: number): CheckpointZone => ({
-    id,
-    order,
-    center: { x, z: 0 },
-    halfSize: { x: 1, z: 1 },
-    respawn: { x, y: 0, z: 0 },
-    yaw: 0,
-  });
-  const zones = [zone("start", 0, 0), zone("middle", 1, 10), zone("end", 2, 20)];
-
-  it("reaches a zone further along", () => {
-    expect(checkpointToReach(zones, null, 0, 0)?.id).toBe("start");
-    expect(checkpointToReach(zones, "start", 10.5, 0.5)?.id).toBe("middle");
-  });
-
-  it("ignores earlier zones and empty ground", () => {
-    expect(checkpointToReach(zones, "end", 10, 0)).toBeNull();
-    expect(checkpointToReach(zones, "start", 5, 0)).toBeNull();
+describe("sightBlocked", () => {
+  const crate = boxFromCenter(0, 0, 1, 1, 1.1);
+  it("blocks sight behind tall enough boxes only", () => {
+    expect(sightBlocked(-3, 0, 3, 0, 1.0, [crate])).toBe(true);
+    expect(sightBlocked(-3, 0, 3, 0, 1.5, [crate])).toBe(false);
+    expect(sightBlocked(-3, 2, 3, 2, 1.0, [crate])).toBe(false);
   });
 });

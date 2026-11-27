@@ -1,7 +1,12 @@
-import { defaultSnapshot, type StateSnapshot, type TrustLevel } from "./state";
+import { defaultSnapshot, isChapterId, type StateSnapshot, type TrustLevel } from "./state";
 
-/** Bump when the save format changes, and add a migration in `parseSave`. */
-export const SAVE_VERSION = 1;
+/**
+ * Save format history:
+ * - v1 (Foundation): doubt, trust, checkpoint, respawn, flags. Only the Rail Yard existed.
+ * - v2: chapter + step replace checkpoint + respawn.
+ * Bump when the format changes, and migrate in `parseSave`.
+ */
+export const SAVE_VERSION = 2;
 export const SAVE_KEY = "before-dawn.save";
 
 export interface SaveFile {
@@ -19,12 +24,6 @@ export interface KeyValueStore {
 
 const TRUST: TrustLevel[] = ["low", "medium", "high"];
 
-function isVec(v: unknown): v is { x: number; y: number; z: number } {
-  if (typeof v !== "object" || v === null) return false;
-  const o = v as Record<string, unknown>;
-  return [o.x, o.y, o.z].every((n) => typeof n === "number" && Number.isFinite(n));
-}
-
 /**
  * Reads a save file defensively. Anything missing or malformed falls back to
  * the default, so a bad save never crashes the game. Returns null when the text
@@ -40,7 +39,7 @@ export function parseSave(text: string): StateSnapshot | null {
   if (typeof raw !== "object" || raw === null) return null;
   const file = raw as Partial<SaveFile>;
   if (typeof file.version !== "number" || file.version > SAVE_VERSION) return null;
-  const s = (file.state ?? {}) as Partial<StateSnapshot>;
+  const s = (file.state ?? {}) as Partial<StateSnapshot> & { checkpoint?: unknown };
   const base = defaultSnapshot();
 
   const doubt = typeof s.doubt === "number" && Number.isFinite(s.doubt) ? Math.min(100, Math.max(0, Math.round(s.doubt))) : base.doubt;
@@ -54,13 +53,15 @@ export function parseSave(text: string): StateSnapshot | null {
     for (const [name, value] of Object.entries(s.flags)) if (typeof value === "boolean") flags[name] = value;
   }
 
+  // v1 saves were all in the Rail Yard, from before chapters existed: restart Act 1.
+  if (file.version < 2) return { doubt, trust, flags, chapter: "act1", step: null };
+
   return {
     doubt,
     trust,
-    checkpoint: typeof s.checkpoint === "string" ? s.checkpoint : null,
-    respawn: isVec(s.respawn) ? { x: s.respawn.x, y: s.respawn.y, z: s.respawn.z } : null,
-    respawnYaw: typeof s.respawnYaw === "number" && Number.isFinite(s.respawnYaw) ? s.respawnYaw : 0,
     flags,
+    chapter: isChapterId(s.chapter) ? s.chapter : base.chapter,
+    step: typeof s.step === "string" ? s.step : null,
   };
 }
 
@@ -83,7 +84,10 @@ export function browserStore(): KeyValueStore | null {
 }
 
 export class SaveSystem {
-  constructor(private store: KeyValueStore | null, private key = SAVE_KEY) {}
+  constructor(
+    private store: KeyValueStore | null,
+    private key = SAVE_KEY,
+  ) {}
 
   get available(): boolean {
     return this.store !== null;

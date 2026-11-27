@@ -68,3 +68,44 @@ export function nearCover(x: number, z: number, reach: number, minHeight: number
   }
   return false;
 }
+
+/**
+ * True when a box at least `minHeight` tall sits between two points on the
+ * ground plane. Used for line of sight: a 1 m crate hides a crouched player
+ * (eye height about 1 m) but not a standing one.
+ */
+export function sightBlocked(ax: number, az: number, bx: number, bz: number, minHeight: number, boxes: readonly Box[]): boolean {
+  const dx = bx - ax;
+  const dz = bz - az;
+  for (const b of boxes) {
+    if (b.height < minHeight) continue;
+    // Slab test of the segment against the box.
+    let t0 = 0;
+    let t1 = 1;
+    let hit = true;
+    for (const [p, d, min, max] of [
+      [ax, dx, b.minX, b.maxX],
+      [az, dz, b.minZ, b.maxZ],
+    ] as const) {
+      if (Math.abs(d) < 1e-9) {
+        if (p < min || p > max) {
+          hit = false;
+          break;
+        }
+      } else {
+        let ta = (min - p) / d;
+        let tb = (max - p) / d;
+        if (ta > tb) [ta, tb] = [tb, ta];
+        t0 = Math.max(t0, ta);
+        t1 = Math.min(t1, tb);
+        if (t0 > t1) {
+          hit = false;
+          break;
+        }
+      }
+    }
+    // Ignore boxes the endpoints stand in or touch (their own cover).
+    if (hit && t1 > 0.02 && t0 < 0.98) return true;
+  }
+  return false;
+}

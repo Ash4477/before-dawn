@@ -41,14 +41,7 @@ export class ThirdPersonCamera {
     this.update(1, target, height, false, false, blockers);
   }
 
-  update(
-    dt: number,
-    target: THREE.Vector3,
-    height: number,
-    aiming: boolean,
-    crouching: boolean,
-    blockers: THREE.Object3D[],
-  ): void {
+  update(dt: number, target: THREE.Vector3, height: number, aiming: boolean, crouching: boolean, blockers: THREE.Object3D[]): void {
     const wantDistance = aiming ? DISTANCE.aim : crouching ? DISTANCE.crouch : DISTANCE.normal;
     const wantShoulder = aiming ? SHOULDER.aim : SHOULDER.normal;
     this.distance = THREE.MathUtils.damp(this.distance, wantDistance, 10, dt);

@@ -18,7 +18,7 @@ describe("save files", () => {
     state.setDoubt(42);
     state.setTrust("lena", "high");
     state.setFlag("act1.inspectedGrain");
-    state.reachCheckpoint("yard-wagons", { x: 3, y: 0, z: -12 }, 1.2);
+    state.reachCheckpoint("act3", "records");
 
     const saves = new SaveSystem(memoryStore());
     expect(saves.save(state.snapshot())).toBe(true);
@@ -28,13 +28,22 @@ describe("save files", () => {
   it("falls back to defaults for bad fields", () => {
     const text = JSON.stringify({
       version: SAVE_VERSION,
-      state: { doubt: "lots", trust: { lena: "best friends", theo: "low" }, respawn: { x: 1 }, flags: { a: true, b: "yes" } },
+      state: { doubt: "lots", trust: { lena: "best friends", theo: "low" }, chapter: "act9", step: 4, flags: { a: true, b: "yes" } },
     });
     const parsed = parseSave(text)!;
     expect(parsed.doubt).toBe(0);
     expect(parsed.trust).toEqual({ lena: "medium", theo: "low" });
-    expect(parsed.respawn).toBeNull();
+    expect(parsed.chapter).toBe("prologue");
+    expect(parsed.step).toBeNull();
     expect(parsed.flags).toEqual({ a: true });
+  });
+
+  it("migrates a Foundation (v1) save to the start of Act 1", () => {
+    const v1 = JSON.stringify({
+      version: 1,
+      state: { doubt: 12, trust: { lena: "medium", theo: "high" }, checkpoint: "yard-wagons", respawn: { x: 0, y: 0, z: 1 }, flags: {} },
+    });
+    expect(parseSave(v1)).toEqual({ doubt: 12, trust: { lena: "medium", theo: "high" }, flags: {}, chapter: "act1", step: null });
   });
 
   it("clamps doubt read from a save", () => {

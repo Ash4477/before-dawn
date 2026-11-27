@@ -1,8 +1,8 @@
 # Before Dawn
 
-A short 3D story game about a soldier whose combat visor tells him who the enemy is, until it starts to glitch. Built for the web first (desktop and phone browsers, landscape), then Android and iOS.
+A short 3D story game about a soldier whose combat visor tells him who the enemy is, until it starts to glitch. About 40 minutes, three endings. Built for the web first (desktop and phone browsers, landscape), then Android and iOS.
 
-This repo holds **Milestone 1: Foundation** from the design doc: a playable greybox of the Act 1 Rail Yard with movement, camera, controls, checkpoints, saving and the story state the rest of the game builds on.
+The whole story from the design doc is playable: the prologue, Acts 1–4, the Act 3 memory replay, the radio tower, the rooftop finale and all three endings. Art and sound are placeholders made in code, ready to be swapped for real models and recordings.
 
 ## Run it
 
@@ -13,44 +13,82 @@ npm install
 npm run dev
 ```
 
-Open the address it prints. To try it on your phone, connect to the same Wi-Fi and open the "Network" address it shows.
+Open the address it prints. To try it on your phone, connect to the same Wi-Fi and open the "Network" address.
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Local dev server with hot reload |
-| `npm test` | Unit tests for state, saving, collision and checkpoints |
+| `npm run dev` | Local dev server with hot reload (the DEV debug panel is on) |
+| `npm test` | Unit tests: story state, saves, ending rules, collision, settings |
 | `npm run build` | Typecheck and build to `dist/` (upload this folder to itch.io) |
 | `npm run preview` | Serve the built `dist/` locally |
 
-Add `?touch=1` to the URL to force the phone controls on a desktop, or `?touch=0` to turn them off.
+URL options: `?debug=1` shows the DEV panel in a built game (jump to any chapter, change Doubt and Trust, restart a step). `?touch=1` / `?touch=0` forces phone controls on or off.
 
 ## Controls
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
-| Move | WASD or arrows | Left thumb anywhere on the left side (joystick appears) |
+| Move | WASD or arrows | Left thumb anywhere on the left side |
 | Run | Shift | Push the joystick all the way |
 | Look | Mouse (click the game to capture it) | Drag on the right side |
-| Aim | Hold right mouse | AIM button (toggles) |
-| Fire | Left mouse | FIRE button |
-| Crouch / cover | C | CROUCH button; crouch next to a crate to be "in cover" |
-| Use | E | USE button (wired up, does nothing yet) |
+| Aim / fire (Act 1) | Hold right mouse / left mouse | AIM (toggle) / FIRE |
+| Crouch, take cover | C | CROUCH |
+| Use, inspect | E | USE |
+| Resist Vigil | Hold E on a redacted document | Hold the red bar |
+| Quick-time events | Space | Tap or hold the big button |
+| Choices | 1, 2, 3 or click | Tap a card |
 | Pause | Esc or P | Top-right II button |
-| Debug panel | ` (backquote) | DEV button |
 
-## What's in the Foundation
+Settings: Story or Soldier difficulty, auto-complete quick-time events, large subtitles, look sensitivity, invert look, graphics quality and volume.
 
-- **Third-person controller** (`src/engine/player.ts`): walk, run, crouch, aim, smooth acceleration, turns to face movement or the aim direction. The soldier is a placeholder made of boxes, with Vigil's red visor lens.
-- **Over-the-shoulder camera** (`src/engine/camera.ts`): zooms in to aim, pulls in when a wall is behind you, never clips under the ground.
-- **Input** (`src/engine/input.ts`): one set of actions for keyboard/mouse and touch, including a floating joystick and buttons sized for thumbs.
-- **Collision and cover** (`src/engine/collision.ts`): circle-vs-box collision that's cheap on phones, plus "in cover" detection.
-- **Story state** (`src/game/state.ts`): Doubt 0–100 with the four visor stages from the design doc (clean, flicker, fracture, broken), Trust for Lena and Theo, story flags and the current checkpoint.
-- **Saving** (`src/game/save.ts`): versioned saves in the browser's local storage. Bad or missing saves fall back to defaults, and the game keeps working if storage is blocked.
-- **Checkpoints** (`src/game/checkpoints.ts`): three in the Rail Yard. Reaching one saves; reloading the page puts you back there.
-- **Rail Yard greybox** (`src/world/railYard.ts`): night, fog and rain, tracks and wagons, the grain-sack "weapons cache" wagon, crates and barriers for cover, the shed, and five practice targets outlined in red the way Vigil draws enemies.
-- **HUD and debug panel** (`src/ui/hud.ts`): crosshair, Vigil status, checkpoint toasts, start/pause screen, and a debug panel to change Doubt and Trust, respawn or reset the save. In the browser console, `beforeDawn.state.setDoubt(60)` works too.
+## The story, chapter by chapter (spoilers)
 
-Graphics scale down on touch devices: no shadows, less rain, lower resolution.
+| Chapter | Where | What happens |
+| --- | --- | --- |
+| Prologue | Slides | Daniel's funeral, the recruitment poster, Vigil switches on |
+| Act 1 — The Believer | Rail Yard | Cover combat against red "hostiles", the grain "weapons cache", the shot at the shed |
+| Act 2 — The Crack | Dunmar village | Stealth past patrols, the first visor flicker, the "depot" is a hospital, **Choice A** (Lena) and **Choice B** (obey / stall / evacuate) |
+| Act 3 — The Truth | Kestrel archive | Get in (Lena's code or a stolen keycard), the referendum, mines and Operation Mirror files, the rewind |
+| Rewind | Rail Yard, no filter | The same yard as it really was. The boy had a radio |
+| Act 3, continued | Archive | Daniel's file, tearing off the visor, escaping the alarm |
+| Act 4 — Atonement | Kestrel base | Time for two of three: free the prisoners, jam the guns, or leave for the tower |
+| The Tower | Dunmar radio tower | Old Pell: Lena vouches, or Aren must convince him (2 of 3 right answers) |
+| Finale | The roof at dawn | Dace arrives. Theo decides how it ends |
+
+**Endings** (rules in `src/game/rules.ts`, tested in `tests/rules.test.ts`):
+
+- **Clear Dawn**: the broadcast goes out and Theo stands with Aren (Trust high, or medium and the prisoners freed).
+- **Last Signal**: the broadcast goes out but Theo sides with Dace.
+- **Deserter**: no broadcast (both Kestrel objectives done before dawn, or Pell refuses).
+
+The epilogue also reflects the guns (Dunmar shelled or spared), the prisoners, Lena and the evacuation.
+
+## How it's built
+
+```
+src/
+  core/       engine (loop, chapters, saving), director (story-scripting API), actors, visor
+  engine/     input, player, camera, collision and line of sight, synthesized audio
+  game/       story state, save files, settings, ending rules
+  world/      the five locations, built from a shared kit of boxes, walls, lamps and beds
+  story/      the script: one file per act, the cast, and the epilogue
+  ui/         HUD, subtitles, choices, quick-time events, evidence cards, keypad, menus
+```
+
+**Writing story.** Each chapter is a list of steps (checkpoints). A step is an async function that reads top to bottom like a script:
+
+```ts
+await d.say("Theo", "Someone at the well. Get down.");
+const pick = await d.choice("A medic is hiding a sick child.", [{ label: "Hide her" }, { label: "Report her" }]);
+await d.interact({ ...d.point("letters"), prompt: "Read the letters" });
+await d.inspect({ title: "Letters", body: ["…"] }, { doubt: 6 });
+```
+
+If the player is spotted or killed, the step restarts from its checkpoint with the story state rewound. `d.checkpoint()` saves progress part-way through a step.
+
+**The visor.** Doubt (0–100) sets the stage: clean (red silhouettes, labels), flicker (people show through for a split second), fracture (cracks, mismatched labels), broken (no visor, full colour). Vigil redacts evidence until the player holds Use to resist, which raises Doubt further.
+
+**Saving.** Progress saves automatically in the browser at every checkpoint. Settings, unlocked chapters and endings seen are kept separately.
 
 ## Publish it
 
@@ -58,10 +96,13 @@ Graphics scale down on touch devices: no shadows, less rain, lower resolution.
 
 **itch.io:** run `npm run build`, zip the contents of `dist/`, and upload it as an HTML game.
 
-## Next: Milestone 2, the visor
+## Known limits and next steps
 
-The Doubt value and the four stages already exist; the visor milestone makes them visible: red outlines on tagged characters, the flicker that shows the true image, crack overlays, and Vigil's voice lines. See the design doc's build plan.
+- **Placeholder art and sound.** Everyone is made of boxes; sounds are synthesized. Swap `buildHumanoid` (src/core/humanoid.ts) for rigged models and `Sfx` (src/engine/audio.ts) for recorded audio. ohmygame can generate both.
+- **No voice acting.** All dialogue is subtitles.
+- **Not yet tested on real phones.** It was tested in a phone-sized touch browser; check performance on a mid-range device before the mobile release.
+- **Simple AI.** Guards walk fixed routes with vision cones; enemies fight from fixed cover. There is no pathfinding.
 
 ## Working on it with ohmygame
 
-ohmygame can import an existing folder. Open this repo as a project, add the design doc, and ask the agent for one feature at a time.
+ohmygame can import an existing folder. Open this repo as a project, add the design doc, and ask the agent for one change at a time.
