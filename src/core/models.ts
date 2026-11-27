@@ -361,7 +361,10 @@ export function createBody(spec: HumanoidSpec): Rig {
     gear(head, g);
   } else if (spec.headwear === "cap") {
     const g = new THREE.Group();
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.112 * s, 0.122 * s, 0.08 * s, 16), hwMat), box(0.2 * s, 0.015 * s, 0.1 * s, hwMat, 0, -0.03 * s, -0.12 * s));
+    g.add(
+      new THREE.Mesh(new THREE.CylinderGeometry(0.112 * s, 0.122 * s, 0.08 * s, 16), hwMat),
+      box(0.2 * s, 0.015 * s, 0.1 * s, hwMat, 0, -0.03 * s, -0.12 * s),
+    );
     g.position.set(headPos.x, headPos.y + 0.15 * s, headPos.z + 0.01 * s);
     gear(head, g);
   } else if (spec.headwear === "hood" || spec.headwear === "scarf") {
@@ -400,7 +403,10 @@ export function createBody(spec: HumanoidSpec): Rig {
     if (upper) {
       const p = pos(upper, 1.4);
       const band = new THREE.Group();
-      band.add(box(0.13 * s, 0.08 * s, 0.13 * s, flatMaterial(0xf2efe6)), box(0.05 * s, 0.05 * s, 0.02 * s, flatMaterial(0xc4251c), 0, 0, -0.07 * s));
+      band.add(
+        box(0.13 * s, 0.08 * s, 0.13 * s, flatMaterial(0xf2efe6)),
+        box(0.05 * s, 0.05 * s, 0.02 * s, flatMaterial(0xc4251c), 0, 0, -0.07 * s),
+      );
       band.position.set(p.x + 0.14 * s, p.y - 0.04 * s, p.z);
       gear(upper, band);
     }
@@ -418,13 +424,26 @@ export function createBody(spec: HumanoidSpec): Rig {
       );
       break;
     case "lantern":
-      held.add(box(0.13 * s, 0.2 * s, 0.13 * s, new THREE.MeshStandardMaterial({ color: 0xffd28a, emissive: 0xffa040, emissiveIntensity: 5 }), 0, -0.14 * s, 0));
+      held.add(
+        box(
+          0.13 * s,
+          0.2 * s,
+          0.13 * s,
+          new THREE.MeshStandardMaterial({ color: 0xffd28a, emissive: 0xffa040, emissiveIntensity: 5 }),
+          0,
+          -0.14 * s,
+          0,
+        ),
+      );
       break;
     case "bucket":
       held.add(box(0.26 * s, 0.28 * s, 0.26 * s, flatMaterial(0x6b6f72, { metalness: 0.3 }), 0, -0.2 * s, 0));
       break;
     case "radio":
-      held.add(box(0.16 * s, 0.24 * s, 0.1 * s, flatMaterial(0x2b2d2a), 0, -0.05 * s, -0.04 * s), box(0.02 * s, 0.3 * s, 0.02 * s, metal, 0.05 * s, 0.18 * s, -0.04 * s));
+      held.add(
+        box(0.16 * s, 0.24 * s, 0.1 * s, flatMaterial(0x2b2d2a), 0, -0.05 * s, -0.04 * s),
+        box(0.02 * s, 0.3 * s, 0.02 * s, metal, 0.05 * s, 0.18 * s, -0.04 * s),
+      );
       break;
     case "clipboard":
       held.add(box(0.22 * s, 0.3 * s, 0.03 * s, flatMaterial(0x8a6a44), 0, -0.05 * s, -0.08 * s));
@@ -496,7 +515,15 @@ export function createBody(spec: HumanoidSpec): Rig {
       }
       if (current) {
         const base =
-          currentState === "sprint" ? 6 : currentState === "run" ? 4.2 : currentState === "walk" ? 1.6 : currentState === "crouchWalk" ? 1.4 : 0;
+          currentState === "sprint"
+            ? 6
+            : currentState === "run"
+              ? 4.2
+              : currentState === "walk"
+                ? 1.6
+                : currentState === "crouchWalk"
+                  ? 1.4
+                  : 0;
         current.timeScale = base ? THREE.MathUtils.clamp(a.speed / base, 0.6, 1.6) : 1;
         // Patients lie still: jump straight to the end of the fall.
         if (a.pose === "lie" && currentState === "death") current.time = current.getClip().duration;

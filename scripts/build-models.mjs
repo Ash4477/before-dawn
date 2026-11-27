@@ -48,7 +48,10 @@ function staged(file) {
     if (!img.uri) continue;
     const want = decodeURIComponent(img.uri);
     const candidates = [want, want.replace(/_png\.png$/, ".png"), want.replace(/\.png$/, "_png.png")];
-    const found = candidates.map((c) => [path.join(dir, c), path.join(texDir, c)]).flat().find((c) => fs.existsSync(c));
+    const found = candidates
+      .map((c) => [path.join(dir, c), path.join(texDir, c)])
+      .flat()
+      .find((c) => fs.existsSync(c));
     if (!found) throw new Error(`missing image ${want} for ${file}`);
     fs.copyFileSync(found, path.join(out, want));
   }
