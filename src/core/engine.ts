@@ -17,6 +17,7 @@ import { Visor } from "./visor";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GRADES, PostFX } from "../render/post";
 import { loadCharacterLibrary } from "./models";
+import { loadPropLibrary } from "../world/props";
 
 /** Longest frame step we simulate, so a hitch never teleports anyone through walls. */
 const MAX_STEP = 1 / 20;
@@ -108,7 +109,10 @@ export class Engine implements Director {
     this.input = new Input(canvas, overlay);
     this.visor = new Visor(overlay);
     this.visor.onGlitch = () => this.sfx.glitch();
-    this.visor.onGrade = (g) => this.post?.setGrade(GRADES[g]);
+    this.visor.onGrade = (g) => {
+      this.grade = g;
+      this.post?.setGrade(GRADES[g]);
+    };
     this.hud = new Hud(overlay, this.input.touch);
     this.menu = new Menu(overlay, this.prefs, this.input.touch);
 
@@ -175,18 +179,26 @@ export class Engine implements Director {
     this.resize();
     this.showTitle();
     // Character models load in the background; chapters wait for them.
-    this.modelsReady = loadCharacterLibrary()
-      .then((lib) => {
-        if (lib) this.player.rebuild();
-      })
-      .catch((e) => console.warn("[models] using placeholder bodies:", e));
+    this.modelsReady = Promise.all([
+      loadCharacterLibrary()
+        .then((lib) => {
+          if (lib) this.player.rebuild();
+        })
+        .catch((e) => console.warn("[models] using placeholder bodies:", e)),
+      loadPropLibrary().catch((e) => console.warn("[props] using box worlds:", e)),
+    ]).then(() => undefined);
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
   private get lowSpec(): boolean {
     const q = this.prefs.settings.quality;
-    return q === "low" || (q === "auto" && this.input.touch);
+    return q === "low" || (q === "auto" && (this.input.touch || this.slowDevice));
   }
+
+  /** Set when "auto" quality sees a sustained low frame rate; switches to the low tier. */
+  private slowDevice = false;
+  private slowSeconds = 0;
+  private grade: keyof typeof GRADES | null = null;
 
   private get worldOptions(): WorldOptions {
     return { shadows: !this.lowSpec, lowSpec: this.lowSpec };
@@ -203,6 +215,7 @@ export class Engine implements Director {
       this.post?.dispose();
       this.post = new PostFX(this.renderer, this.scene, this.cam.camera, { bloom: !this.lowSpec });
       this.postLow = this.lowSpec;
+      if (this.grade) this.post.setGrade(GRADES[this.grade]);
     }
     this.post?.setSize(window.innerWidth, window.innerHeight);
   }
@@ -704,7 +717,17 @@ export class Engine implements Director {
     this.fpsFrames++;
     this.fpsTime += realDt;
     if (this.fpsTime >= 0.5) {
-      this.hud.setFps(this.fpsFrames / this.fpsTime);
+      const fps = this.fpsFrames / this.fpsTime;
+      this.hud.setFps(fps);
+      // "Auto" quality: about five seconds under 24 fps during play drops to the low tier.
+      if (this.mode === "play" && !this.paused && !this.slowDevice && this.prefs.settings.quality === "auto") {
+        this.slowSeconds = fps < 24 ? this.slowSeconds + this.fpsTime : 0;
+        if (this.slowSeconds > 5) {
+          this.slowDevice = true;
+          console.info("[quality] low frame rate: switching to the low tier");
+          this.applyQuality();
+        }
+      }
       this.fpsFrames = 0;
       this.fpsTime = 0;
     }

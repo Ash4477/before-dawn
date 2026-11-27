@@ -477,9 +477,11 @@ export class Hud {
       };
       const tick = () => {
         const now = performance.now();
-        const dt = this.root.classList.contains("is-paused") ? 0 : (now - last) / 1000;
+        // Capped so a slow frame can't jump the needle over the zone (slow phones get a slower needle).
+        const dt = this.root.classList.contains("is-paused") ? 0 : Math.min(0.06, (now - last) / 1000);
         last = now;
         if (!finished) {
+          const prev = pos;
           pos += dir * speed * dt;
           if (pos > 1) {
             pos = 1;
@@ -490,7 +492,10 @@ export class Hud {
           }
           needle.style.left = `${pos * 100}%`;
           left -= dt;
-          if (this.qteAuto && pos >= zoneStart && pos <= zoneStart + zoneSize) hit();
+          // Auto mode: hit if the needle touched the zone at any point this frame.
+          const lo = Math.min(prev, pos);
+          const hi = Math.max(prev, pos);
+          if (this.qteAuto && hi >= zoneStart && lo <= zoneStart + zoneSize) hit();
           if (left <= 0) end(false);
         }
         raf = requestAnimationFrame(tick);

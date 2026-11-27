@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { environment, finishWorld, Kit, M, type World, type WorldOptions } from "./kit";
+import { environment, finishWorld, Kit, M, type Rect, type World, type WorldOptions } from "./kit";
+import { fieldGun, lorry, perimeter, sandbagWall } from "./structures";
 
 /** Interior areas are built off to the side of the map and reached by teleport. */
 export const ARCHIVE_OFFSET = 100;
@@ -17,22 +18,28 @@ export function buildArchive(scene: THREE.Scene, opts: WorldOptions): World {
   // ---------- Outside ----------
   kit.ground(70, 70, M.gravelWet());
   kit.patch(0, 6, 8, 30, M.asphaltWet());
-  kit.box(0, -26, 52, 3, 0.3, M.metalDark());
-  kit.box(-26, 0, 0.3, 3, 52, M.metalDark());
-  kit.box(26, 0, 0.3, 3, 52, M.metalDark());
-  kit.box(-14, 26, 24, 3, 0.3, M.metalDark());
-  kit.box(14, 26, 24, 3, 0.3, M.metalDark());
+  perimeter(kit, -26, -26, 26, -26, "concrete");
+  perimeter(kit, -26, -26, -26, 26, "concrete");
+  perimeter(kit, 26, -26, 26, 26, "concrete");
+  perimeter(kit, -26, 26, -2, 26, "concrete");
+  perimeter(kit, 2, 26, 26, 26, "concrete");
   kit.blocker(0, 26.4, 6, 0.4, 3);
 
   // Guard hut with the officer's desk (door on the east side).
   kit.room(-10, 2, 6, 5, 2.8, M.plasterDark(), { e: [{ at: 2.5, width: 1.4 }] });
-  kit.box(-10, 2, 6.4, 0.2, 5.4, M.roofDark(), { y: 2.8, solid: false });
+  kit.roofSlab(-10, 2, 6.4, 5.4, 2.8, 0.2);
+  kit.patch(-10, 2, 5.6, 4.6, M.floorboards(), 0.02);
+  if (kit.place("chair", -10.8, 2, { rotY: Math.PI / 2 })) {
+    kit.place("desk_lamp", -11.8, 2.5, { y: 0.82, rotY: 0.8 });
+    kit.place("shelf", -12.6, -0.1, { rotY: Math.PI / 2, collide: "auto" });
+  }
   kit.table(-11.6, 2, 1.0, 1.6);
   kit.ceilingLight(-10, 2, 2.8, 0xffe2b8, 8, 7);
 
   // Service entrance to the archive (door on the south side).
   kit.room(8, -10, 5, 4, 2.8, M.concrete(), { s: [{ at: 2.5, width: 1.4 }] });
-  kit.box(8, -10, 5.4, 0.2, 4.4, M.roofDark(), { y: 2.8, solid: false });
+  kit.roofSlab(8, -10, 5.4, 4.4, 2.8, 0.2);
+  kit.patch(8, -10, 4.6, 3.6, M.concrete(), 0.02);
   kit.box(8, -11, 1.4, 0.1, 1.4, M.metalDark(), { y: 0.02, solid: false }); // the hatch
 
   // Cover in the yard.
@@ -40,13 +47,17 @@ export function buildArchive(scene: THREE.Scene, opts: WorldOptions): World {
   kit.crate(-1.9, 9.2);
   kit.barrier(4, 4);
   kit.sandbags(-4, -6, 3, 1);
-  kit.box(14, 6, 6, 2.6, 3, M.olive()); // a parked truck
-  kit.box(14, 8.1, 2.6, 1.8, 1.2, M.olive());
+  lorry(kit, 14, 6.6, 0);
   kit.crate(10.5, -4);
   kit.lamp(-6, 12, true);
   kit.lamp(6, -4, true);
   kit.lamp(-16, -12, false);
   kit.rain(opts.lowSpec ? 400 : 1000, (camera) => camera.position.x < ARCHIVE_OFFSET / 2);
+  dressBase(kit, 26, [
+    { x0: -4, z0: -8, x1: 4, z1: 30 }, // the drive
+    { x0: -14, z0: -1, x1: -6, z1: 5 }, // the hut's door
+    { x0: 5, z0: -13, x1: 11, z1: -5 }, // the service entrance
+  ]);
 
   // ---------- Inside: the Command Archive ----------
   const ox = ARCHIVE_OFFSET;
@@ -65,6 +76,12 @@ export function buildArchive(scene: THREE.Scene, opts: WorldOptions): World {
   // Office (west).
   kit.room(ox - 7.5, -5, 9, 6, H, M.bunker(), { e: [{ at: 3, width: 1.6 }] });
   kit.table(ox - 9.5, -5, 1.6, 0.9);
+  if (kit.props) {
+    kit.place("chair", ox - 8.5, -5, { rotY: -Math.PI / 2 });
+    kit.place("desk_lamp", ox - 10, -5.3, { y: 0.82, rotY: 0.5 });
+    kit.place("bookshelf", ox - 6, -7.55, { collide: "auto" });
+    kit.place("drawer", ox - 4, -7.5, { collide: "auto" });
+  }
   kit.box(ox - 11.4, -7.4, 1.2, 1.9, 0.6, M.metal()); // filing cabinet
   kit.box(ox - 11, -2.2, 1.8, 1.0, 0.06, M.paper(), { y: 1.2, solid: false, shadow: false }); // notice board the clerk reads
   // Storeroom (east), full of crates to hide among.
@@ -72,10 +89,22 @@ export function buildArchive(scene: THREE.Scene, opts: WorldOptions): World {
   kit.crate(ox + 5, 2.5, 2);
   kit.crate(ox + 9, 2.5);
   kit.crate(ox + 9, -2.5, 2);
+  if (kit.props) {
+    kit.place("shelf", ox + 10.5, 0.2, { rotY: -Math.PI / 2, collide: "auto" });
+    kit.place("barrel", ox + 4.0, -3.3, { collide: "auto" });
+    kit.place("barrel", ox + 4.9, -3.4, { rotY: 1, collide: "auto" });
+  }
   // Records room (east, behind the keypad door).
   kit.room(ox + 9, -17, 12, 10, H, M.bunker(), { w: [{ at: 8, width: 1.4 }] });
   kit.table(ox + 6, -19.5, 1.6, 0.9);
   kit.table(ox + 9.5, -13.6, 1.6, 0.9);
+  if (kit.props) {
+    kit.place("chair", ox + 6, -18.6, { rotY: Math.PI });
+    kit.place("chair", ox + 9.5, -12.7, { rotY: Math.PI + 0.2 });
+    kit.place("desk_lamp", ox + 6.5, -19.7, { y: 0.82, rotY: 2.4 });
+    kit.place("shelf", ox + 3.6, -21.5, { rotY: Math.PI / 2, collide: "auto" });
+    kit.place("bookshelf", ox + 8, -21.55, { collide: "auto" });
+  }
   kit.box(ox + 14.4, -15, 0.6, 1.9, 1.2, M.metal()); // cabinet (the brother's file)
   kit.box(ox + 14.4, -18.5, 0.6, 1.9, 1.2, M.metal());
   // The Vigil terminal: a desk with a green screen.
@@ -134,11 +163,11 @@ export function buildKestrel(scene: THREE.Scene, opts: WorldOptions): World {
   kit.patch(0, 0, 8, 80, M.asphalt());
   kit.patch(0, -2, 60, 8, M.asphalt(), 0.012);
   // Perimeter.
-  kit.box(-36, 0, 0.3, 3, 84, M.metalDark());
-  kit.box(36, 0, 0.3, 3, 84, M.metalDark());
-  kit.box(0, 42, 72, 3, 0.3, M.metalDark());
-  kit.box(-19.5, -42, 33, 3, 0.3, M.metalDark());
-  kit.box(19.5, -42, 33, 3, 0.3, M.metalDark());
+  perimeter(kit, -36, -42, -36, 42, "concrete");
+  perimeter(kit, 36, -42, 36, 42, "concrete");
+  perimeter(kit, -36, 42, 36, 42, "concrete");
+  perimeter(kit, -36, -42, -3, -42, "concrete");
+  perimeter(kit, 3, -42, 36, -42, "concrete");
   kit.blocker(0, -44, 8, 0.5, 3);
   // Gate posts.
   kit.box(-3.2, -42, 0.6, 4, 0.6, M.concrete());
@@ -146,13 +175,13 @@ export function buildKestrel(scene: THREE.Scene, opts: WorldOptions): World {
 
   // The archive hatch building where Aren comes up.
   kit.room(0, 24, 5, 4, 2.8, M.concrete(), { n: [{ at: 2.5, width: 1.4 }] });
-  kit.box(0, 24, 5.4, 0.2, 4.4, M.roofDark(), { y: 2.8, solid: false });
+  kit.roofSlab(0, 24, 5.4, 4.4, 2.8, 0.2);
 
   // Barracks and stores: cover for sneaking.
-  kit.house(-12, -20, 10, 6, 3, M.olive(), true);
-  kit.house(12, -22, 10, 6, 3, M.olive(), false);
-  kit.house(-14, 16, 8, 6, 3, M.olive(), false);
-  kit.house(14, 16, 8, 6, 3, M.olive(), true);
+  kit.house(-12, -20, 10, 6, 3, M.olive(), true, { style: "barracks" });
+  kit.house(12, -22, 10, 6, 3, M.olive(), false, { style: "barracks" });
+  kit.house(-14, 16, 8, 6, 3, M.olive(), false, { style: "barracks" });
+  kit.house(14, 16, 8, 6, 3, M.olive(), true, { style: "barracks" });
   kit.crate(-6, 6);
   kit.crate(-6, 7.1, 2);
   kit.crate(7, -8);
@@ -166,7 +195,8 @@ export function buildKestrel(scene: THREE.Scene, opts: WorldOptions): World {
   // Cell block (west), door on its east wall at z = 0.
   const cx = -28;
   kit.room(cx, 0, 12, 14, 3, M.concrete(), { e: [{ at: 7, width: 1.6 }] });
-  kit.box(cx, 0, 12.4, 0.2, 14.4, M.roofDark(), { y: 3, solid: false });
+  kit.roofSlab(cx, 0, 12.4, 14.4, 3, 0.2);
+  kit.patch(cx, 0, 11.6, 13.6, M.concrete(), 0.02);
   // Three cells along the west wall with bars.
   for (const z of [-4.5, 0, 4.5]) {
     kit.wall(cx - 6, z - 2.2, cx - 2, z - 2.2, 3, M.concrete(), [], 0.25);
@@ -175,23 +205,32 @@ export function buildKestrel(scene: THREE.Scene, opts: WorldOptions): World {
   kit.wall(cx - 6, 6.7, cx - 2, 6.7, 3, M.concrete(), [], 0.25);
   kit.blocker(cx - 2, 0, 0.3, 13, 3);
   kit.box(cx - 1.85, 2.25, 0.3, 0.5, 0.4, M.metal(), { y: 1.0, solid: false }); // lock panel on the bars
+  // A bench in each cell for the prisoners to sit on, and a bucket.
+  for (const z of [-4.5, 0, 4.5]) {
+    if (!kit.place("bench", cx - 3.4, z, { rotY: Math.PI / 2, scale: [1, 0.6, 1] })) break;
+    kit.place("drum", cx - 5.4, z + 1.4, { scale: 0.5 });
+  }
   kit.ceilingLight(cx + 1, 0, 3, 0xffe0b0, 9, 9);
 
   // Artillery battery (east): three guns behind sandbags.
   const guns: THREE.Object3D[] = [];
   for (const z of [-12, 0, 12]) {
     const gx = 27;
-    kit.box(gx, z, 2.4, 1.0, 3, M.olive());
-    kit.box(gx - 2.2, z, 0.8, 1.2, 6, M.sandbag());
-    kit.box(gx, z + 3.4, 4, 1.2, 0.8, M.sandbag());
-    kit.box(gx, z - 3.4, 4, 1.2, 0.8, M.sandbag());
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 5, 8), M.metalDark());
-    barrel.rotation.x = Math.PI / 2 - 0.5;
-    barrel.position.set(gx, 2.1, z - 1.8);
-    barrel.castShadow = opts.shadows;
-    kit.root.add(barrel);
-    guns.push(barrel);
+    guns.push(fieldGun(kit, gx, z));
+    sandbagWall(kit, gx - 2.2, z, 0.8, 6, 1.2);
+    sandbagWall(kit, gx, z + 3.4, 4, 0.8, 1.2);
+    sandbagWall(kit, gx, z - 3.4, 4, 0.8, 1.2);
+    // Shells stacked by each gun.
+    kit.place("Prop_Crate", gx + 2.1, z + 1.6, { rotY: 0.2, scale: 0.7 });
   }
+  dressBase(kit, 36, [
+    { x0: -4, z0: -46, x1: 4, z1: 42 }, // the main road
+    { x0: -32, z0: -3, x1: 32, z1: 2 }, // the cross road
+    { x0: -23, z0: -7, x1: -20, z1: 7 }, // the cells' door
+    { x0: 22, z0: -16, x1: 33, z1: 16 }, // the battery
+    { x0: -3, z0: 19, x1: 3, z1: 30 }, // the hatch
+  ]);
+
   // Floodlights.
   kit.lamp(-20, 8, true, 0xdfefff, 7);
   kit.lamp(20, -6, true, 0xdfefff, 7);
@@ -228,4 +267,66 @@ export function buildKestrel(scene: THREE.Scene, opts: WorldOptions): World {
       },
     },
   );
+}
+
+/**
+ * Camp clutter for a fenced base of half-size `r`: tents and stores along the
+ * fence, weeds through the gravel, and woods outside. Keeps off `avoid`.
+ */
+function dressBase(kit: Kit, r: number, avoid: Rect[]): void {
+  if (!kit.props) return;
+  const near = (x: number, z: number, pad = 2.5) => avoid.some((a) => x > a.x0 - pad && x < a.x1 + pad && z > a.z0 - pad && z < a.z1 + pad);
+  // Tents in a row inside the west and east fences, where there's room.
+  for (let z = -r + 5; z < r - 4; z += 6.5) {
+    for (const x of [-r + 3.2, r - 3.2]) {
+      if (
+        near(x, z, 3) ||
+        kit.colliders.some((c) => x > c.minX - 2.5 && x < c.maxX + 2.5 && z > c.minZ - 3 && z < c.maxZ + 3 && c.height > 1.5)
+      )
+        continue;
+      kit.place("tent", x, z, { rotY: x < 0 ? Math.PI / 2 : -Math.PI / 2, collide: "auto", solid: true });
+    }
+  }
+  const stores: [string, number, number, number][] = [
+    ["barrel", -r + 1.2, -r + 1.4, 0],
+    ["barrel", -r + 2.1, -r + 1.2, 1],
+    ["drum", -r + 1.3, -r + 2.4, 0],
+    ["gas_can", -r + 2.6, -r + 2.2, 0.4],
+    ["propane", r - 1.2, r - 1.3, 0],
+    ["propane", r - 2.2, r - 1.2, 0],
+    ["barrel", r - 1.2, -r + 1.3, 0],
+    ["logs", r - 1.4, -r + 3.4, Math.PI / 2],
+  ];
+  for (const [name, x, z, rotY] of stores) if (!near(x, z, 0.5)) kit.place(name, x, z, { rotY, collide: "auto" });
+  // A campfire with a ring of crates to sit on, away from the paths.
+  const fire = [-r * 0.55, r * 0.3] as const;
+  if (!near(fire[0], fire[1], 2)) {
+    kit.place("campfire", fire[0], fire[1]);
+    kit.place("Prop_Crate", fire[0] + 1.4, fire[1] + 0.3, { scale: 0.55, rotY: 0.4 });
+    kit.place("Prop_Crate", fire[0] - 1.2, fire[1] + 0.8, { scale: 0.55, rotY: 1.1 });
+    kit.place("logs", fire[0] + 0.2, fire[1] - 1.4, { rotY: 0.2, scale: 0.8 });
+    const glow = new THREE.PointLight(0xff8a3a, kit.opts.lowSpec ? 6 : 10, 9, 1.6);
+    glow.position.set(fire[0], 0.8, fire[1]);
+    kit.root.add(glow);
+    kit.every(() => {
+      glow.intensity =
+        (kit.opts.lowSpec ? 6 : 10) * (0.85 + Math.sin(performance.now() / 90) * 0.08 + Math.sin(performance.now() / 37) * 0.07);
+    });
+  }
+  const inside = { x0: -r + 0.6, z0: -r + 0.6, x1: r - 0.6, z1: r - 0.6 };
+  kit.scatter(["grass_short", "grass_short", "grass", "plant"], inside, 120, { avoid, seed: 41, scale: [0.6, 1.0] });
+  kit.scatter(["rock_2", "rock_3"], inside, 8, { avoid, seed: 43, scale: [0.4, 0.7] });
+  // Outside: cleared ground, then the woods.
+  kit.scatter(["stump", "stump", "log_moss", "grass", "grass_short"], { x0: -r - 12, z0: -r - 12, x1: r + 12, z1: r + 12 }, 90, {
+    avoid: [
+      { x0: -r - 1, z0: -r - 1, x1: r + 1, z1: r + 1 },
+      { x0: -4, z0: -r - 40, x1: 4, z1: -r },
+    ],
+    seed: 45,
+  });
+  kit.forest({ x0: -r - 13, z0: -r - 13, x1: r + 13, z1: r + 13 }, { x0: -r - 42, z0: -r - 45, x1: Math.min(r + 42, 70), z1: r + 42 }, 6, [
+    "pine",
+    "pine",
+    "leafy",
+  ]);
 }

@@ -3,6 +3,9 @@ import { flatMaterial } from "../core/humanoid";
 import { boxFromCenter, type Box } from "../engine/collision";
 import { Sky, SKIES } from "../render/sky";
 import { surface } from "../render/textures";
+import { buildHouse, type HouseOptions } from "./houses";
+import { sandbagGeometry, sandbagWall } from "./structures";
+import { kitSurface, placement, PropBatch, propLibrary, type PropModel } from "./props";
 
 /**
  * Shared building blocks for every location: boxes that collide, walls with
@@ -37,6 +40,34 @@ export interface World {
   dispose(): void;
 }
 
+const PROXY = new THREE.MeshBasicMaterial();
+
+export interface Rect {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+}
+
+/** Tree models by kind (see scripts/build-env.mjs). */
+const TREES = {
+  leafy: ["tree_1", "tree_2", "tree_3", "tree_4", "tree_5", "birch_1", "birch_2"],
+  pine: ["pine_1", "pine_2", "pine_3", "pine_4"],
+  dead: ["dead_1", "dead_2", "dead_3"],
+};
+/** Simplified trees for scenery past the edge of the map. */
+const FAR_TREES = {
+  leafy: ["far_tree_1", "far_tree_2"],
+  pine: ["far_pine_1", "far_pine_2"],
+  dead: ["far_dead"],
+};
+
+/** A stable 0..1 value for a position, so dressing looks the same every visit. */
+function hash2(x: number, z: number): number {
+  const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
+  return h - Math.floor(h);
+}
+
 /** Shared materials. Textured surfaces come from render/textures; small props stay flat-shaded. */
 export const M = {
   dirt: () => surface("dirt", 0x4a4234),
@@ -44,18 +75,18 @@ export const M = {
   gravel: () => surface("gravel", 0x57534b),
   gravelWet: () => surface("gravel", 0x57534b, { wet: true }),
   grass: () => surface("grass", 0x343f2c),
-  grassWet: () => surface("grass", 0x343f2c, { wet: true }),
-  road: () => surface("cobbles", 0x5c5850),
-  roadWet: () => surface("cobbles", 0x5c5850, { wet: true }),
+  grassWet: () => surface("grass", 0x2e3828),
+  road: () => kitSurface("MI_Brick", 0xb0aaa0) ?? surface("cobbles", 0x5c5850),
+  roadWet: () => kitSurface("MI_Brick", 0xb0aaa0, { wet: true }) ?? surface("cobbles", 0x5c5850, { wet: true }),
   asphalt: () => surface("asphalt", 0x3c3b38),
   asphaltWet: () => surface("asphalt", 0x3c3b38, { wet: true }),
-  plaster: () => surface("plaster", 0xa49882),
-  plasterDark: () => surface("plaster", 0x6e665a),
-  stone: () => surface("stone", 0x7d776c),
-  brick: () => surface("brick", 0x7a4a38),
+  plaster: () => kitSurface("MI_Plaster", 0xe0d8c8) ?? surface("plaster", 0xa49882),
+  plasterDark: () => kitSurface("MI_Plaster", 0x8a8478) ?? surface("plaster", 0x6e665a),
+  stone: () => kitSurface("MI_UnevenBrick", 0xc8c4bc) ?? surface("stone", 0x7d776c),
+  brick: () => kitSurface("MI_RedBrick", 0xc0b0a8) ?? surface("brick", 0x7a4a38),
   wood: () => surface("wood", 0x6a5238),
   woodDark: () => surface("wood", 0x45372a),
-  roof: () => surface("roof", 0x6e3c2d),
+  roof: () => kitSurface("MI_RoundTiles") ?? surface("roof", 0x6e3c2d),
   roofDark: () => surface("roof", 0x3c3734),
   metal: () => surface("metal", 0x5c5e60, { metalness: 0.45 }),
   metalDark: () => surface("metal", 0x36393c, { metalness: 0.45 }),
@@ -77,6 +108,8 @@ export const M = {
   windowDark: () => flatMaterial(0x15181a, { roughness: 0.2, metalness: 0.3 }),
   foliage: () => flatMaterial(0x1f2b1d),
   trunk: () => surface("wood", 0x3a2d20),
+  ceiling: () => surface("wood", 0x3b3026),
+  floorboards: () => surface("wood", 0x4a3a2a),
 };
 
 export class Kit {
@@ -87,6 +120,11 @@ export class Kit {
   readonly alarmBulbs: THREE.Mesh[] = [];
   private updaters: ((dt: number, camera: THREE.Camera) => void)[] = [];
   private geos = new Map<string, THREE.BufferGeometry>();
+  /** Environment models to instance when the world is finished (null: no models, box world). */
+  readonly props: PropBatch | null = (() => {
+    const lib = propLibrary();
+    return lib ? new PropBatch(lib) : null;
+  })();
 
   constructor(
     scene: THREE.Scene,
@@ -132,6 +170,92 @@ export class Kit {
     return mesh;
   }
 
+  /**
+   * Places an environment model. `collide` adds a collider: "auto" uses the
+   * model's footprint, or give one. `solid` also adds an invisible box the
+   * camera and bullets stop at. Returns the model, or undefined without models.
+   */
+  place(
+    name: string,
+    x: number,
+    z: number,
+    o: {
+      rotY?: number;
+      y?: number;
+      scale?: number | [number, number, number];
+      collide?: "auto" | { w: number; d: number; h: number } | false;
+      solid?: boolean;
+      /** Cast shadows (default true). */
+      shadow?: boolean;
+      /** Group copies by map area (metres) so off-screen ones are culled. */
+      chunk?: number;
+    } = {},
+  ): PropModel | undefined {
+    if (!this.props) return undefined;
+    const model = this.props.add(name, placement(x, o.y ?? 0, z, o.rotY ?? 0, o.scale ?? 1), { shadow: o.shadow, chunk: o.chunk });
+    if (!model || !o.collide) return model;
+    let w: number, d: number, h: number;
+    if (o.collide === "auto") {
+      const s = typeof o.scale === "number" ? [o.scale, o.scale, o.scale] : (o.scale ?? [1, 1, 1]);
+      const b = model.bounds;
+      const bw = (b.max.x - b.min.x) * s[0]!;
+      const bd = (b.max.z - b.min.z) * s[2]!;
+      const c = Math.abs(Math.cos(o.rotY ?? 0));
+      const sn = Math.abs(Math.sin(o.rotY ?? 0));
+      w = bw * c + bd * sn;
+      d = bw * sn + bd * c;
+      h = b.max.y * s[1]! + (o.y ?? 0);
+      // Centre of the rotated footprint.
+      const cx = ((b.min.x + b.max.x) / 2) * s[0]!;
+      const cz = ((b.min.z + b.max.z) / 2) * s[2]!;
+      const r = o.rotY ?? 0;
+      x += cx * Math.cos(r) + cz * Math.sin(r);
+      z += -cx * Math.sin(r) + cz * Math.cos(r);
+    } else ({ w, d, h } = o.collide);
+    this.colliders.push(boxFromCenter(x, z, w, d, h));
+    if (o.solid) this.proxy(x, z, w, h, d);
+    return model;
+  }
+
+  /** An invisible box the camera and bullets collide with (stands in for a detailed model). */
+  proxy(x: number, z: number, w: number, h: number, d: number, y = 0): void {
+    const mesh = new THREE.Mesh(
+      this.geo(`b${w}|${h}|${d}`, () => worldUvBox(w, h, d)),
+      PROXY,
+    );
+    mesh.position.set(x, y + h / 2, z);
+    mesh.visible = false;
+    mesh.updateMatrixWorld();
+    this.root.add(mesh);
+    this.solids.push(mesh);
+  }
+
+  /** Turns every placed model into instanced meshes. Called once by finishWorld. */
+  flushProps(): void {
+    if (this.bags.length) {
+      const bags = new THREE.InstancedMesh(sandbagGeometry(), M.sandbag(), this.bags.length);
+      this.bags.forEach((m, i) => bags.setMatrixAt(i, m));
+      bags.computeBoundingSphere();
+      bags.castShadow = bags.receiveShadow = this.opts.shadows;
+      bags.userData.ownGeometry = true;
+      this.root.add(bags);
+      this.bags = [];
+    }
+    this.props?.flush(this.root, { shadows: this.opts.shadows, noShadow: (n) => /^(grass|plant|flowers|wheat)/.test(n) });
+  }
+
+  /** A flat roof: dark roofing on top, a planked ceiling underneath (what you see from inside). */
+  roofSlab(x: number, z: number, w: number, d: number, y: number, thick = 0.2): void {
+    this.box(x, z, w, thick, d, M.roofDark(), { y, solid: false });
+    const c = new THREE.Mesh(
+      this.geo(`ceil${w}|${d}`, () => scaleUv(new THREE.PlaneGeometry(w, d), w / 2, d / 2)),
+      M.ceiling(),
+    );
+    c.rotation.x = Math.PI / 2;
+    c.position.set(x, y - 0.005, z);
+    this.root.add(c);
+  }
+
   /** An invisible wall (keeps the player inside the map). */
   blocker(x: number, z: number, w: number, d: number, h = 3): void {
     this.colliders.push(boxFromCenter(x, z, w, d, h));
@@ -150,7 +274,7 @@ export class Kit {
   /** A flat patch drawn just above the ground (roads, floors, rugs). */
   patch(x: number, z: number, w: number, d: number, material: THREE.Material, y = 0.01): void {
     const p = new THREE.Mesh(
-      this.geo(`p${w}|${d}`, () => new THREE.PlaneGeometry(w, d)),
+      this.geo(`p${w}|${d}`, () => scaleUv(new THREE.PlaneGeometry(w, d), w / 2, d / 2)),
       material,
     );
     p.rotation.x = -Math.PI / 2;
@@ -233,7 +357,11 @@ export class Kit {
   }
 
   /** A solid village house with a pitched roof and lit or dark windows. */
-  house(x: number, z: number, w: number, d: number, h: number, wallMat: THREE.Material, lit = false): void {
+  house(x: number, z: number, w: number, d: number, h: number, wallMat: THREE.Material, lit = false, o: HouseOptions = {}): void {
+    if (this.props) {
+      buildHouse(this, x, z, w, d, { lit, ...o });
+      return;
+    }
     this.box(x, z, w, h, d, wallMat);
     this.roof(x, z, w + 0.6, d + 0.6, h, M.roof());
     const win = lit ? M.window() : M.windowDark();
@@ -292,6 +420,12 @@ export class Kit {
 
   bed(x: number, z: number, rotY = 0): void {
     const along = Math.abs(Math.sin(rotY)) > 0.7;
+    if (this.props) {
+      this.place("bed", x, z, { rotY });
+      this.colliders.push(boxFromCenter(x, z, along ? 2 : 0.9, along ? 0.9 : 2, 0.5));
+      this.proxy(x, z, along ? 2 : 0.9, 0.5, along ? 0.9 : 2);
+      return;
+    }
     this.box(x, z, along ? 2 : 0.9, 0.5, along ? 0.9 : 2, M.metal(), { collideHeight: 0.5 });
     this.box(x, z, along ? 1.9 : 0.85, 0.12, along ? 0.85 : 1.9, M.linen(), { y: 0.5, solid: false, shadow: false });
   }
@@ -310,7 +444,15 @@ export class Kit {
     return this.box(x, z, 0.4, 0.02, 0.3, M.paper(), { y: 0.82, solid: false, shadow: false });
   }
 
-  tree(x: number, z: number, size = 1): void {
+  tree(x: number, z: number, size = 1, kind: "leafy" | "pine" | "dead" | "any" = "any"): void {
+    if (this.props) {
+      const r = hash2(x, z);
+      const pool = kind === "any" ? (r < 0.5 ? TREES.leafy : r < 0.85 ? TREES.pine : TREES.dead) : TREES[kind];
+      const name = pool[Math.floor(hash2(z, x) * pool.length)]!;
+      this.place(name, x, z, { rotY: r * Math.PI * 2, scale: size * (0.85 + hash2(x + 1, z) * 0.3) });
+      this.colliders.push(boxFromCenter(x, z, 0.6, 0.6, 4));
+      return;
+    }
     this.box(x, z, 0.35 * size, 2 * size, 0.35 * size, M.trunk(), { collideHeight: 3 });
     const g = this.geo(`tree${size}`, () => new THREE.ConeGeometry(1.6 * size, 4 * size, 6));
     const leaves = new THREE.Mesh(g, M.foliage());
@@ -319,7 +461,67 @@ export class Kit {
     this.root.add(leaves);
   }
 
+  /**
+   * A band of trees between two rectangles (inner keeps clear, outer is the
+   * edge): scenery past the map's walls. No colliders, no shadows.
+   */
+  forest(inner: Rect, outer: Rect, spacing = 6, kinds: (keyof typeof FAR_TREES)[] = ["pine", "leafy"]): void {
+    if (!this.props) return;
+    const step = this.opts.lowSpec ? spacing * 1.4 : spacing;
+    for (let x = outer.x0; x <= outer.x1; x += step) {
+      for (let z = outer.z0; z <= outer.z1; z += step) {
+        const jx = x + (hash2(x, z) - 0.5) * step * 0.9;
+        const jz = z + (hash2(z, x) - 0.5) * step * 0.9;
+        if (jx > inner.x0 && jx < inner.x1 && jz > inner.z0 && jz < inner.z1) continue;
+        const pool = FAR_TREES[kinds[Math.floor(hash2(jx + 3, jz) * kinds.length)]!];
+        const name = pool[Math.floor(hash2(jx, jz + 7) * pool.length)]!;
+        this.place(name, jx, jz, { rotY: hash2(jz, jx) * 6.28, scale: 0.9 + hash2(jx - 5, jz) * 0.5, shadow: false, chunk: 64 });
+      }
+    }
+  }
+
+  /**
+   * Sprinkles small models (grass, rocks, bushes) over an area, keeping off
+   * colliders and any rectangles in `avoid`. Only "big" kinds collide.
+   */
+  scatter(
+    names: string[],
+    area: Rect,
+    count: number,
+    o: { avoid?: Rect[]; scale?: [number, number]; collide?: boolean; seed?: number } = {},
+  ): void {
+    if (!this.props) return;
+    const n = this.opts.lowSpec ? Math.ceil(count * 0.5) : count;
+    const avoid = o.avoid ?? [];
+    let seed = o.seed ?? 1;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    const blocked = (x: number, z: number) =>
+      avoid.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) ||
+      this.colliders.some((c) => x > c.minX - 0.6 && x < c.maxX + 0.6 && z > c.minZ - 0.6 && z < c.maxZ + 0.6 && c.height > 0.5);
+    for (let i = 0, tries = 0; i < n && tries < n * 6; tries++) {
+      const x = area.x0 + rnd() * (area.x1 - area.x0);
+      const z = area.z0 + rnd() * (area.z1 - area.z0);
+      if (blocked(x, z)) continue;
+      const [a, b] = o.scale ?? [0.8, 1.25];
+      this.place(names[Math.floor(rnd() * names.length)]!, x, z, {
+        rotY: rnd() * 6.28,
+        scale: a + rnd() * (b - a),
+        collide: o.collide ? "auto" : false,
+      });
+      i++;
+    }
+  }
+
   crate(x: number, z: number, stack = 1): void {
+    if (this.props) {
+      for (let i = 0; i < stack; i++) this.place("Prop_Crate", x, z, { y: i * 1.1, rotY: (hash2(x, z + i) - 0.5) * 0.3, scale: 1.03 });
+      this.colliders.push(boxFromCenter(x, z, 1.1, 1.1, stack * 1.1));
+      this.proxy(x, z, 1.1, stack * 1.1, 1.1);
+      return;
+    }
     for (let i = 0; i < stack; i++) this.box(x, z, 1.1, 1.1, 1.1, M.crate(), { y: i * 1.1 });
   }
 
@@ -329,7 +531,13 @@ export class Kit {
   }
 
   sandbags(x: number, z: number, w: number, d: number): void {
-    this.box(x, z, w, 1.1, d, M.sandbag());
+    sandbagWall(this, x, z, w, d);
+  }
+
+  private bags: THREE.Matrix4[] = [];
+  /** One sandbag, drawn with all the others in a single instanced mesh. */
+  addSandbag(m: THREE.Matrix4): void {
+    this.bags.push(m);
   }
 
   /** A field-hospital red cross on a wall or roof. */
@@ -412,6 +620,12 @@ export class Kit {
     this.root.removeFromParent();
     this.root.traverse((o) => {
       const mesh = o as THREE.Mesh;
+      // Instanced models share the environment library's geometry: free only their instance data.
+      if ((o as THREE.InstancedMesh).isInstancedMesh) {
+        if (o.userData.ownGeometry) (o as THREE.InstancedMesh).geometry.dispose();
+        (o as THREE.InstancedMesh).dispose();
+        return;
+      }
       if (mesh.isMesh || (o as THREE.LineSegments).isLineSegments) {
         // Shared geometries from the kit cache are disposed once below.
         if (![...this.geos.values()].includes(mesh.geometry)) mesh.geometry?.dispose();
@@ -486,6 +700,7 @@ export function environment(
 
 /** Wraps a kit into the World shape every chapter uses. */
 export function finishWorld(kit: Kit, points: Record<string, Point>, extra: Partial<World> = {}): World {
+  kit.flushProps();
   return {
     root: kit.root,
     colliders: kit.colliders,

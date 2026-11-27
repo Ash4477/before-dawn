@@ -70,12 +70,14 @@ src/
   core/       engine (loop, chapters, saving), director (story-scripting API), actors, visor
   engine/     input, player, camera, collision and line of sight, synthesized audio
   game/       story state, save files, settings, ending rules
-  world/      the five locations, built from a shared kit of boxes, walls, lamps and beds
+  world/      the five locations; a shared kit (walls, lamps, beds), modular houses, set pieces
+              (wagons, lorry, field guns, sandbags, masts) and the environment-model library
   story/      the script: one file per act, the cast, and the epilogue
   render/     post-processing (bloom, colour grade, FXAA), sky, procedural surface textures
   ui/         HUD, subtitles, choices, quick-time events, evidence cards, keypad, menus
-public/models/  character models and animations (generated, see below)
-scripts/        build-models.mjs: turns the Quaternius packs into the two files the game loads
+public/models/  characters, animations and environment models (generated, see below)
+scripts/        build-models.mjs and build-env.mjs: turn the Quaternius packs into those files
+propsheet.html  dev page (npm run dev, then /propsheet.html): every environment model in a grid
 ```
 
 **Writing story.** Each chapter is a list of steps (checkpoints). A step is an async function that reads top to bottom like a script:
@@ -101,6 +103,18 @@ node scripts/build-models.mjs "<path>/Universal Base Characters[Standard]" "<pat
 
 It merges the bodies and hairs, keeps the 15 animations the game uses, shrinks textures to 512px WebP and compresses the meshes (about 3.5 MB in total).
 
+**Environments.** Houses are assembled in code from the Medieval Village MegaKit's 2 m wall pieces, windows, doors, gables and tiled roofs (`src/world/houses.ts`): `kit.house(x, z, w, d, ...)` snaps to the grid and picks storeys, windows, shutters and ivy from the position, so a house always looks the same. Trees, rocks, grass, carts, barrels, tents and furniture come from the nature, survival, village and interior packs (`kit.place`, `kit.scatter`, `kit.forest`). Every copy of a model is drawn as one instanced mesh, scenery past the map edge uses simplified trees with no shadows, and the flat-coloured models carry their colours in the vertices so each one draws in a single call. Wagons, the lorry, field guns, sandbag walls, perimeter walls and lattice masts are built from simple shapes (`src/world/structures.ts`). Without `environment.glb` the worlds fall back to plain boxes.
+
+To rebuild `environment.glb` (about 2.5 MB), get the glTF Medieval Village MegaKit (for example from [J-Ponzo/gltf-medieval-village-megakit](https://github.com/J-Ponzo/gltf-medieval-village-megakit)) and the other packs as GLB (laid out as in [trebeljahr/quaternius-showcase](https://github.com/trebeljahr/quaternius-showcase), `public/glb`), then run:
+
+```
+node scripts/build-env.mjs "<MegaKit>/glTF" "<showcase>/public/glb"
+```
+
+The list of models and their sizes in metres is at the top of the script.
+
+**Quality.** Settings → Quality: "auto" uses the low tier (no shadows, no bloom, lighter scenery) on touch devices, and also switches to it if the frame rate stays under 24 fps for five seconds.
+
 **Saving.** Progress saves automatically in the browser at every checkpoint. Settings, unlocked chapters and endings seen are kept separately.
 
 ## Publish it
@@ -111,7 +125,8 @@ It merges the bodies and hairs, keeps the 15 animations the game uses, shrinks t
 
 ## Known limits and next steps
 
-- **Simple level geometry and synthesized sound.** Buildings are textured boxes and the sounds are synthesized. Swap `Sfx` (src/engine/audio.ts) for recorded audio; ohmygame can generate it.
+- **Synthesized sound.** Swap `Sfx` (src/engine/audio.ts) for recorded audio; ohmygame can generate it.
+- **Some interiors are still plain rooms.** The hospital, bunker, cells and radio room have furniture but box walls; the guard hut and stair huts are simplest.
 - **Gear is basic shapes.** Helmets, packs and weapons are primitives attached to the skeleton. Real props (a CC0 weapon pack, for example) would look better.
 - **No voice acting.** All dialogue is subtitles.
 - **Not yet tested on real phones.** It was tested in a phone-sized touch browser; check performance on a mid-range device before the mobile release.
@@ -119,7 +134,12 @@ It merges the bodies and hairs, keeps the 15 animations the game uses, shrinks t
 
 ## Credits
 
-Characters and animations: *Universal Base Characters* and *Universal Animation Library* by [Quaternius](https://quaternius.com), released under CC0 (public domain).
+All 3D models are by [Quaternius](https://quaternius.com), released under CC0 (public domain):
+
+- Characters and animations: *Universal Base Characters*, *Universal Animation Library*
+- Houses and village props: *Medieval Village MegaKit*, *Medieval Village Pack*
+- Trees, rocks and plants: *Ultimate Nature Pack*
+- Camp gear: *Survival Pack*; furniture: *Ultimate House Interior Pack*
 
 ## Working on it with ohmygame
 
