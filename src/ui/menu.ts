@@ -136,6 +136,7 @@ export class Menu {
           ]),
           "Takes effect on the next chapter",
         )}
+        ${row("Brightness", `<input type="range" min="0.6" max="1.8" step="0.05" value="${s.brightness}" data-set="brightness">`, "Raise it if night scenes look too dark on your screen")}
         ${row("Volume", `<input type="range" min="0" max="1" step="0.05" value="${s.volume}" data-set="volume">`)}
         <button type="button" data-act="${from === "pause" ? "back-pause" : "back-title"}" class="menu-back">Back</button>
       </div>`);
@@ -160,7 +161,9 @@ export class Menu {
         <p class="menu-credits">A short story game about propaganda, obedience and repair.<br><br>
         Design, story and direction: the Before Dawn team<br>
         Built with Three.js and TypeScript<br>
-        All art and sound are placeholders made in code.<br><br>
+        3D models by Quaternius (CC0): Universal Base Characters, Universal Animation Library,
+        Medieval Village MegaKit, Medieval Village, Ultimate Nature, Survival and Ultimate House Interior packs<br>
+        Sound is synthesized in code.<br><br>
         The Concord, Vessa and everyone in them are fictional.</p>
         <button type="button" data-act="back-title" class="menu-back">Back</button>
       </div>`);

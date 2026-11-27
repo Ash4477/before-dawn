@@ -39,8 +39,9 @@ describe("ending rules from the design doc", () => {
 describe("settings and profile", () => {
   it("falls back to defaults on bad input", () => {
     expect(parseSettings("{nope").difficulty).toBe("story");
-    const s = parseSettings(JSON.stringify({ difficulty: "soldier", sensitivity: 99, volume: -1, quality: "ultra" }));
-    expect(s).toMatchObject({ difficulty: "soldier", sensitivity: 2, volume: 0, quality: "auto" });
+    const s = parseSettings(JSON.stringify({ difficulty: "soldier", sensitivity: 99, volume: -1, quality: "ultra", brightness: 5 }));
+    expect(s).toMatchObject({ difficulty: "soldier", sensitivity: 2, volume: 0, quality: "auto", brightness: 1.8 });
+    expect(parseSettings(null).brightness).toBe(1);
   });
 
   it("keeps only known chapters and endings", () => {

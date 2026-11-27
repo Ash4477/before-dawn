@@ -5,6 +5,8 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { FXAAPass } from "three/examples/jsm/postprocessing/FXAAPass.js";
+import { Pass } from "three/examples/jsm/postprocessing/Pass.js";
+import { AtmospherePass, type Atmosphere } from "./atmosphere";
 
 /**
  * The look of the game after the 3D render: bloom on lamps, screens and the
@@ -28,10 +30,46 @@ export interface Grade {
 }
 
 export const GRADES = {
-  visor: { saturation: 0.62, contrast: 1.08, brightness: 1.0, tint: [0.82, 1.0, 0.82], tintAmount: 0.35, sepia: 0, chroma: 0, vignette: 0.5 },
-  fracture: { saturation: 0.66, contrast: 1.14, brightness: 1.0, tint: [0.85, 1.0, 0.85], tintAmount: 0.3, sepia: 0, chroma: 1.6, vignette: 0.55 },
-  clear: { saturation: 1.12, contrast: 1.04, brightness: 1.02, tint: [1, 0.97, 0.92], tintAmount: 0.15, sepia: 0, chroma: 0, vignette: 0.38 },
-  memory: { saturation: 0.5, contrast: 1.0, brightness: 0.94, tint: [1, 0.95, 0.85], tintAmount: 0.3, sepia: 0.55, chroma: 0.4, vignette: 0.6 },
+  visor: {
+    saturation: 0.62,
+    contrast: 1.08,
+    brightness: 1.0,
+    tint: [0.82, 1.0, 0.82],
+    tintAmount: 0.35,
+    sepia: 0,
+    chroma: 0,
+    vignette: 0.5,
+  },
+  fracture: {
+    saturation: 0.66,
+    contrast: 1.14,
+    brightness: 1.0,
+    tint: [0.85, 1.0, 0.85],
+    tintAmount: 0.3,
+    sepia: 0,
+    chroma: 1.6,
+    vignette: 0.55,
+  },
+  clear: {
+    saturation: 1.12,
+    contrast: 1.04,
+    brightness: 1.02,
+    tint: [1, 0.97, 0.92],
+    tintAmount: 0.15,
+    sepia: 0,
+    chroma: 0,
+    vignette: 0.38,
+  },
+  memory: {
+    saturation: 0.5,
+    contrast: 1.0,
+    brightness: 0.94,
+    tint: [1, 0.95, 0.85],
+    tintAmount: 0.3,
+    sepia: 0.55,
+    chroma: 0.4,
+    vignette: 0.6,
+  },
 } satisfies Record<string, Grade>;
 
 const GradeShader = {
@@ -89,11 +127,24 @@ const GradeShader = {
     }`,
 };
 
+/** Remembers the depth texture of the scene render, before later passes swap targets. */
+export class DepthTap extends Pass {
+  depth: THREE.DepthTexture | null = null;
+  constructor() {
+    super();
+    this.needsSwap = false;
+  }
+  render(_r: THREE.WebGLRenderer, _w: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
+    this.depth = readBuffer.depthTexture;
+  }
+}
+
 export class PostFX {
   readonly composer: EffectComposer;
   private bloom: UnrealBloomPass | null = null;
   private grade: ShaderPass;
   private fxaa: FXAAPass | null = null;
+  private air: AtmospherePass;
   private target: Grade = { ...GRADES.visor };
   private current: Grade = { ...GRADES.visor };
   private time = 0;
@@ -101,12 +152,22 @@ export class PostFX {
   constructor(
     private renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
-    camera: THREE.Camera,
+    camera: THREE.PerspectiveCamera,
     opts: { bloom: boolean },
   ) {
     const size = renderer.getSize(new THREE.Vector2());
-    this.composer = new EffectComposer(renderer);
+    const pr = renderer.getPixelRatio();
+    // The scene renders into a float target with a depth texture, which the atmosphere reads.
+    const target = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, {
+      type: THREE.HalfFloatType,
+      depthTexture: new THREE.DepthTexture(size.x * pr, size.y * pr),
+    });
+    this.composer = new EffectComposer(renderer, target);
     this.composer.addPass(new RenderPass(scene, camera));
+    const tap = new DepthTap();
+    this.composer.addPass(tap);
+    this.air = new AtmospherePass(camera, opts.bloom ? 12 : 4, tap);
+    this.composer.addPass(this.air);
     if (opts.bloom) {
       // Half-resolution bloom keeps it cheap; only bright things (lamps, screens, the lens) glow.
       this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.42, 0.45, 0.9);
@@ -127,6 +188,11 @@ export class PostFX {
   setGrade(grade: Grade, instant = false): void {
     this.target = { ...grade };
     if (instant) this.current = { ...grade };
+  }
+
+  /** The air of the current world (mist, lamp halos, sun shafts), or null for none. */
+  setAtmosphere(a: Atmosphere | null): void {
+    this.air.atmosphere = a;
   }
 
   setSize(w: number, h: number): void {
@@ -155,6 +221,7 @@ export class PostFX {
     u.uSepia!.value = c.sepia;
     u.uChroma!.value = c.chroma;
     u.uVignette!.value = c.vignette;
+    this.air.tick(dt);
     this.composer.render(dt);
   }
 

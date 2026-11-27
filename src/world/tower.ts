@@ -123,7 +123,7 @@ export function buildRoof(scene: THREE.Scene, opts: WorldOptions): World {
     }
     for (let i = -4; i <= 4; i++) if (i !== 0) homes.push([i * 11 + 4, -24, 8, 6], [i * 11 - 2, 26, 8, 6]);
     for (const [hx, hz, w, d] of homes) {
-      kit.house(hx + 10, hz - 12, w, d, 3, M.plaster(), rnd() < 0.3, { y: below2, solid: false, shadow: false });
+      kit.house(hx + 10, hz - 12, w, d, 3, M.plaster(), rnd() < 0.3, { y: below2, solid: false, shadow: false, smoke: false });
     }
     for (let i = 0; i < 70; i++) {
       const a = rnd() * Math.PI * 2;

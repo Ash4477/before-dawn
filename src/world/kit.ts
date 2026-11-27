@@ -3,6 +3,8 @@ import { flatMaterial } from "../core/humanoid";
 import { boxFromCenter, type Box } from "../engine/collision";
 import { Sky, SKIES } from "../render/sky";
 import { surface } from "../render/textures";
+import { Atmosphere, type Glow } from "../render/atmosphere";
+import { Emitter, Splashes, type EmitterOptions } from "../render/particles";
 import { buildHouse, type HouseOptions } from "./houses";
 import { sandbagGeometry, sandbagWall } from "./structures";
 import { kitSurface, placement, PropBatch, propLibrary, type PropModel } from "./props";
@@ -37,6 +39,12 @@ export interface World {
   setDawn?(t: number): void;
   /** Turns a set of red alarm lights on or off. */
   setAlarm?(on: boolean): void;
+  /** Mist, lamp halos and sun shafts for the post-processing. */
+  atmosphere?: Atmosphere;
+  /** The sky dome: the engine renders it into the reflection map. */
+  sky?: THREE.Mesh;
+  /** Starts a fire (flames, embers, smoke, light) during the story. */
+  fire?(x: number, y: number, z: number, scale?: number, light?: boolean): void;
   dispose(): void;
 }
 
@@ -117,6 +125,11 @@ export class Kit {
   readonly colliders: Box[] = [];
   readonly solids: THREE.Mesh[] = [];
   readonly alarmLights: THREE.PointLight[] = [];
+  private alarmGlows: Glow[] = [];
+  /** The air of this world: environment() sets the mist, lamps add halos. */
+  readonly atmosphere = new Atmosphere();
+  /** Set by environment(). */
+  skyMesh: THREE.Mesh | null = null;
   readonly alarmBulbs: THREE.Mesh[] = [];
   private updaters: ((dt: number, camera: THREE.Camera) => void)[] = [];
   private geos = new Map<string, THREE.BufferGeometry>();
@@ -388,6 +401,7 @@ export class Kit {
     cone.position.set(x, 0, z);
     cone.renderOrder = 2;
     this.root.add(cone);
+    this.atmosphere.addGlow(new THREE.Vector3(x, height - 0.25, z), color, light ? 1 : 0.6);
     if (light && !this.opts.lowSpec) {
       const l = new THREE.PointLight(color, 28, 16, 1.6);
       l.position.set(x, height - 0.4, z);
@@ -405,6 +419,7 @@ export class Kit {
     const l = new THREE.PointLight(color, intensity, range, 1.7);
     l.position.set(x, h - 0.4, z);
     this.root.add(l);
+    this.atmosphere.addGlow(new THREE.Vector3(x, h - 0.2, z), color, 0.3);
   }
 
   /** A red light that only glows during an alarm. */
@@ -416,6 +431,7 @@ export class Kit {
     l.position.set(x, h - 0.5, z);
     this.root.add(l);
     this.alarmLights.push(l);
+    this.alarmGlows.push(this.atmosphere.addGlow(new THREE.Vector3(x, h - 0.4, z), 0xff2010, 0));
   }
 
   bed(x: number, z: number, rotY = 0): void {
@@ -559,8 +575,60 @@ export class Kit {
   }
 
   /** Rain as falling line streaks that follow the camera, so it costs the same anywhere. */
+  /** A column of smoke (chimneys, fires). */
+  smoke(x: number, y: number, z: number, o: Partial<EmitterOptions> = {}): Emitter {
+    const e = new Emitter("smoke", new THREE.Vector3(x, y, z), o, this.opts.lowSpec);
+    this.root.add(e.points);
+    this.every((dt) => e.update(dt));
+    return e;
+  }
+
+  /**
+   * An open fire: flames, embers, smoke, a flickering light and a halo in the
+   * air. `scale` 1 is a campfire.
+   */
+  fire(x: number, y: number, z: number, scale = 1, castLight = true): void {
+    const at = new THREE.Vector3(x, y, z);
+    const parts = [
+      new Emitter(
+        "flame",
+        at,
+        { size: [0.5 * Math.sqrt(scale), 0.1], rise: 1.3 * Math.sqrt(scale), source: 0.3 * scale, count: Math.round(46 * scale) },
+        this.opts.lowSpec,
+      ),
+      new Emitter("embers", at, { spread: 1.4 * scale }, this.opts.lowSpec),
+      new Emitter(
+        "smoke",
+        at.clone().add(new THREE.Vector3(0, 0.6 * scale, 0)),
+        { size: [0.6 * scale, 3.5 * scale], color: 0x5a4438, opacity: 0.32, rise: 0.9 * Math.sqrt(scale) },
+        this.opts.lowSpec,
+      ),
+    ];
+    for (const p of parts) this.root.add(p.points);
+    // Each point light costs every lit material, so big fires share a few.
+    const light = new THREE.PointLight(0xff8a3a, (this.opts.lowSpec ? 6 : 10) * scale, 9 * scale, 1.6);
+    light.position.set(x, y + 0.8 * scale, z);
+    if (castLight) this.root.add(light);
+    const glow = this.atmosphere.addGlow(new THREE.Vector3(x, y + 0.7 * scale, z), 0xff8a3a, 0.7 * scale);
+    let t = Math.random() * 10;
+    this.every((dt) => {
+      t += dt;
+      for (const p of parts) p.update(dt);
+      const flicker = 0.85 + Math.sin(t * 11) * 0.08 + Math.sin(t * 27) * 0.07;
+      light.intensity = (this.opts.lowSpec ? 6 : 10) * scale * flicker;
+      glow.strength = 0.7 * scale * flicker;
+    });
+  }
+
   rain(count: number, outdoors: (camera: THREE.Camera) => boolean = () => true): void {
     if (count <= 0) return;
+    // Drops landing around the player.
+    const splashes = new Splashes(this.opts.lowSpec ? 120 : 320);
+    this.root.add(splashes.points);
+    this.every((dt, camera) => {
+      splashes.points.visible = outdoors(camera);
+      if (splashes.points.visible) splashes.update(dt, camera);
+    });
     const area = 24;
     const height = 14;
     const positions = new Float32Array(count * 6);
@@ -599,12 +667,14 @@ export class Kit {
   setAlarm(on: boolean): void {
     for (const b of this.alarmBulbs) b.visible = on;
     for (const l of this.alarmLights) l.intensity = on ? 18 : 0;
+    for (const g of this.alarmGlows) g.strength = on ? 0.8 : 0;
     if (on) {
       let t = 0;
       this.alarmPulse = (dt) => {
         t += dt;
         const k = 0.5 + 0.5 * Math.sin(t * 6);
         for (const l of this.alarmLights) l.intensity = 6 + 22 * k;
+        for (const g of this.alarmGlows) g.strength = 0.25 + 0.8 * k;
       };
     } else this.alarmPulse = null;
   }
@@ -631,6 +701,10 @@ export class Kit {
         if (![...this.geos.values()].includes(mesh.geometry)) mesh.geometry?.dispose();
       }
       if ((o as THREE.Light).isLight) (o as THREE.Light).dispose?.();
+      if ((o as THREE.Points).isPoints) {
+        (o as THREE.Points).geometry.dispose();
+        ((o as THREE.Points).material as THREE.Material).dispose();
+      }
     });
     for (const g of this.geos.values()) g.dispose();
     this.geos.clear();
@@ -644,25 +718,77 @@ export function environment(
   preset: "night-rain" | "village-night" | "interior" | "base-night" | "memory" | "rooftop-dawn",
 ): (t: number) => void {
   const presets = {
-    "night-rain": { sky: SKIES.rain, fog: [10, 58], hemi: [0x5d6e7a, 0x1d1b15, 0.95], moon: [0x9fb4c8, 0.9], env: 0.35 },
-    "village-night": { sky: SKIES.rain, fog: [12, 62], hemi: [0x5a6878, 0x201c16, 0.9], moon: [0xa9bcd0, 0.85], env: 0.35 },
-    interior: { sky: SKIES.night, fog: [10, 40], hemi: [0x46505a, 0x15140f, 0.8], moon: [0x9fb4c8, 0.0], env: 0.25 },
-    "base-night": { sky: SKIES.night, fog: [16, 80], hemi: [0x56667a, 0x1d1b15, 0.95], moon: [0x9fb4c8, 0.9], env: 0.3 },
-    memory: { sky: SKIES.memory, fog: [12, 70], hemi: [0xb9b7b0, 0x4a463c, 0.9], moon: [0xfff2dc, 1.1], env: 0.45 },
-    "rooftop-dawn": { sky: SKIES.night, fog: [40, 220], hemi: [0x8c9bb8, 0x2d2620, 1.1], moon: [0xffb27a, 1.4], env: 0.5 },
+    // mist: [density, base height, falloff, patchiness, lamp scatter, brightness vs. the horizon colour]
+    "night-rain": {
+      sky: SKIES.rain,
+      fog: [10, 58],
+      hemi: [0x5d6e7a, 0x1d1b15, 0.95],
+      moon: [0x9fb4c8, 0.9],
+      env: 0.35,
+      mist: [0.032, 0, 2.2, 0.7, 1.0, 1.7],
+    },
+    "village-night": {
+      sky: SKIES.rain,
+      fog: [12, 62],
+      hemi: [0x5a6878, 0x201c16, 0.9],
+      moon: [0xa9bcd0, 0.85],
+      env: 0.35,
+      mist: [0.032, 0, 2.6, 0.7, 1.0, 1.7],
+    },
+    interior: {
+      sky: SKIES.night,
+      fog: [10, 40],
+      hemi: [0x46505a, 0x15140f, 0.8],
+      moon: [0x9fb4c8, 0.0],
+      env: 0.25,
+      mist: [0.012, 0, 3, 0.3, 0.6, 1.4],
+    },
+    "base-night": {
+      sky: SKIES.night,
+      fog: [16, 80],
+      hemi: [0x56667a, 0x1d1b15, 0.95],
+      moon: [0x9fb4c8, 0.9],
+      env: 0.3,
+      mist: [0.02, 0, 2.2, 0.65, 0.9, 1.4],
+    },
+    memory: {
+      sky: SKIES.memory,
+      fog: [12, 70],
+      hemi: [0xb9b7b0, 0x4a463c, 0.9],
+      moon: [0xfff2dc, 1.1],
+      env: 0.45,
+      mist: [0.018, 0, 4, 0.5, 0.3, 0.95],
+    },
+    "rooftop-dawn": {
+      sky: SKIES.night,
+      fog: [40, 220],
+      hemi: [0x8c9bb8, 0x2d2620, 1.1],
+      moon: [0xffb27a, 1.4],
+      env: 0.5,
+      mist: [0.06, -28, 7, 0.6, 0.6, 1.5],
+    },
   } as const;
   const p = presets[preset];
   const sky = new Sky(p.sky);
   kit.root.add(sky.mesh);
+  kit.skyMesh = sky.mesh;
   scene.background = null;
-  scene.environmentIntensity = p.env;
+  // Reflections and ambient light come from this sky (see Engine.refreshReflections), which is dark: scale it up.
+  // The boost is for dark night skies; a bright sky (day, sunrise) needs little.
+  const darkSky = preset !== "memory";
+  const envGain = (t: number) => (darkSky ? 5.5 + (1.2 - 5.5) * t : 1.2);
+  const hemiGain = (t: number) => (darkSky ? 1.5 + (1.0 - 1.5) * t : 1.0);
+  scene.environmentIntensity = p.env * envGain(0);
   scene.fog = new THREE.Fog(sky.horizon.getHex(), p.fog[0], p.fog[1]);
+  const air = kit.atmosphere.mist;
+  [air.density, air.base, air.falloff, air.patchiness, air.scatter] = p.mist;
+  air.color.copy(sky.horizon).multiplyScalar(p.mist[5]);
 
   const hemiNight = new THREE.Color(p.hemi[0]);
   const hemiDawn = new THREE.Color(0xc0a7a0);
   const moonNight = new THREE.Color(p.moon[0]);
   const moonDawn = new THREE.Color(0xffb27a);
-  const hemi = new THREE.HemisphereLight(p.hemi[0], p.hemi[1], p.hemi[2]);
+  const hemi = new THREE.HemisphereLight(p.hemi[0], p.hemi[1], p.hemi[2] * hemiGain(0));
   kit.root.add(hemi);
   const moon = new THREE.DirectionalLight(p.moon[0], p.moon[1]);
   moon.position.set(-18, 30, 12);
@@ -678,6 +804,7 @@ export function environment(
     s.far = 100;
     moon.shadow.bias = -0.0006;
     moon.shadow.normalBias = 0.02;
+    moon.shadow.radius = 2.5; // softer edges
   }
   kit.root.add(moon, moon.target);
   // The sky follows the camera; shadows follow it too, so they cover wherever the player is.
@@ -691,10 +818,16 @@ export function environment(
     sky.setDawn(t);
     (scene.fog as THREE.Fog).color.copy(sky.horizon);
     hemi.color.copy(hemiNight).lerp(hemiDawn, t);
-    hemi.intensity = p.hemi[2] + t * 0.5;
+    hemi.intensity = (p.hemi[2] + t * 0.5) * hemiGain(t);
     moon.color.copy(moonNight).lerp(moonDawn, t);
     moon.intensity = Math.max(p.moon[1], 0.4) + t * 0.8;
-    scene.environmentIntensity = p.env + t * 0.4;
+    scene.environmentIntensity = (p.env + t * 0.4) * envGain(t);
+    // Morning: the mist warms and thins a little, and the sun breaks through in shafts.
+    air.color.copy(sky.horizon).multiplyScalar(p.mist[5] * (1 - t * 0.6));
+    air.density = p.mist[0] * (1 - t * 0.35);
+    kit.atmosphere.sunDir.set(0.6, -0.15 + t * 0.25, -0.8).normalize();
+    kit.atmosphere.sunColor.set(0xffb070).multiplyScalar(0.5);
+    kit.atmosphere.sunAmount = Math.max(0, (t - 0.25) / 0.75);
   };
 }
 
@@ -708,6 +841,9 @@ export function finishWorld(kit: Kit, points: Record<string, Point>, extra: Part
     points,
     update: (dt, camera) => kit.update(dt, camera),
     setAlarm: (on) => kit.setAlarm(on),
+    atmosphere: kit.atmosphere,
+    sky: kit.skyMesh ?? undefined,
+    fire: (x, y, z, scale, light) => kit.fire(x, y, z, scale, light),
     dispose: () => kit.dispose(),
     ...extra,
   };

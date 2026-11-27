@@ -160,19 +160,23 @@ const PATTERNS: Record<SurfaceKind, Pattern> = {
   concrete: (u, v, n) => {
     const big = n.fbm(u, v, 4);
     const pores = n.fbm(u, v, 64, 2) > 0.35 ? -0.25 : 0;
-    const seamY = clamp01(Math.min(v * 2 % 1, 1 - (v * 2 % 1)) * 60);
-    return { height: clamp01(0.55 + pores * 0.5 + n.fbm(u, v, 24, 2) * 0.15) * (0.6 + seamY * 0.4), shade: (0.88 + big * 0.16 + pores * 0.3) * (0.85 + seamY * 0.15), rough: 0.9 };
+    const seamY = clamp01(Math.min((v * 2) % 1, 1 - ((v * 2) % 1)) * 60);
+    return {
+      height: clamp01(0.55 + pores * 0.5 + n.fbm(u, v, 24, 2) * 0.15) * (0.6 + seamY * 0.4),
+      shade: (0.88 + big * 0.16 + pores * 0.3) * (0.85 + seamY * 0.15),
+      rough: 0.9,
+    };
   },
   metal: (u, v, n) => {
     const scratches = Math.abs(n.fbm(u * 0.2, v * 6, 16, 2)) < 0.02 ? 0.25 : 0;
     const rust = clamp01(n.fbm(u, v, 5) * 2 - 0.3);
-    const panel = clamp01(Math.min(u * 2 % 1, 1 - (u * 2 % 1)) * 80);
+    const panel = clamp01(Math.min((u * 2) % 1, 1 - ((u * 2) % 1)) * 80);
     return { height: 0.5 * panel + 0.1, shade: (0.9 + scratches - rust * 0.3) * (0.8 + panel * 0.2), rough: 0.45 + rust * 0.45 };
   },
   bunker: (u, v, n) => {
     const band = v > 0.72 ? 0.78 : 1;
     const big = n.fbm(u, v, 3);
-    const seam = clamp01(Math.min(u * 2 % 1, 1 - (u * 2 % 1)) * 70);
+    const seam = clamp01(Math.min((u * 2) % 1, 1 - ((u * 2) % 1)) * 70);
     return { height: 0.4 + seam * 0.4 + n.fbm(u, v, 30, 2) * 0.1, shade: band * (0.9 + big * 0.12) * (0.85 + seam * 0.15), rough: 0.7 };
   },
   tiles: (u, v, n) => {
@@ -188,11 +192,11 @@ const PATTERNS: Record<SurfaceKind, Pattern> = {
     return { height: lip * clamp01(b.edge * 12), shade: (0.6 + lip * 0.4) * tone * (0.95 + n.fbm(u, v, 20, 2) * 0.1), rough: 0.85 };
   },
   fabric: (u, v, n) => {
-    const weave = (Math.sin(u * SIZE * 1.2) * Math.sin(v * SIZE * 1.2)) * 0.5 + 0.5;
+    const weave = Math.sin(u * SIZE * 1.2) * Math.sin(v * SIZE * 1.2) * 0.5 + 0.5;
     return { height: weave * 0.4 + 0.3, shade: 0.9 + weave * 0.08 + n.fbm(u, v, 4) * 0.1, rough: 0.95 };
   },
   burlap: (u, v, n) => {
-    const weave = (Math.sin(u * SIZE * 0.8) * Math.sin(v * SIZE * 0.8)) * 0.5 + 0.5;
+    const weave = Math.sin(u * SIZE * 0.8) * Math.sin(v * SIZE * 0.8) * 0.5 + 0.5;
     const lumps = n.fbm(u, v, 8);
     return { height: clamp01(weave * 0.5 + lumps * 0.4 + 0.2), shade: 0.85 + weave * 0.1 + lumps * 0.15, rough: 0.98 };
   },
@@ -251,9 +255,9 @@ export function surfaceMaps(kind: SurfaceKind, wet = false): SurfaceMaps {
       const dy = (h(x, y + 1) - h(x, y - 1)) * strength;
       const len = Math.hypot(dx, dy, 1);
       const i = (y * SIZE + x) * 4;
-      normal[i] = Math.round((-dx / len * 0.5 + 0.5) * 255);
-      normal[i + 1] = Math.round((dy / len * 0.5 + 0.5) * 255);
-      normal[i + 2] = Math.round((1 / len * 0.5 + 0.5) * 255);
+      normal[i] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+      normal[i + 1] = Math.round(((dy / len) * 0.5 + 0.5) * 255);
+      normal[i + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
       normal[i + 3] = 255;
     }
   }
@@ -280,7 +284,11 @@ const materialCache = new Map<string, THREE.MeshStandardMaterial>();
  * A textured material: `color` sets the hue, the surface kind adds detail and
  * bumps. Wet surfaces get puddles. Shared across the game.
  */
-export function surface(kind: SurfaceKind, color: number, opts: { wet?: boolean; metalness?: number; normal?: number } = {}): THREE.MeshStandardMaterial {
+export function surface(
+  kind: SurfaceKind,
+  color: number,
+  opts: { wet?: boolean; metalness?: number; normal?: number } = {},
+): THREE.MeshStandardMaterial {
   const key = `${kind}|${color}|${opts.wet ?? false}|${opts.metalness ?? 0}|${opts.normal ?? 1}`;
   let m = materialCache.get(key);
   if (!m) {

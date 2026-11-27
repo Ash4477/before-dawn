@@ -305,13 +305,7 @@ function dressBase(kit: Kit, r: number, avoid: Rect[]): void {
     kit.place("Prop_Crate", fire[0] + 1.4, fire[1] + 0.3, { scale: 0.55, rotY: 0.4 });
     kit.place("Prop_Crate", fire[0] - 1.2, fire[1] + 0.8, { scale: 0.55, rotY: 1.1 });
     kit.place("logs", fire[0] + 0.2, fire[1] - 1.4, { rotY: 0.2, scale: 0.8 });
-    const glow = new THREE.PointLight(0xff8a3a, kit.opts.lowSpec ? 6 : 10, 9, 1.6);
-    glow.position.set(fire[0], 0.8, fire[1]);
-    kit.root.add(glow);
-    kit.every(() => {
-      glow.intensity =
-        (kit.opts.lowSpec ? 6 : 10) * (0.85 + Math.sin(performance.now() / 90) * 0.08 + Math.sin(performance.now() / 37) * 0.07);
-    });
+    kit.fire(fire[0], 0.15, fire[1], 0.8);
   }
   const inside = { x0: -r + 0.6, z0: -r + 0.6, x1: r - 0.6, z1: r - 0.6 };
   kit.scatter(["grass_short", "grass_short", "grass", "plant"], inside, 120, { avoid, seed: 41, scale: [0.6, 1.0] });

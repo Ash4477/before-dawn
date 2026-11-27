@@ -53,6 +53,9 @@ class Scope {
  * The game: renderer, loop, player, camera, input, HUD, menus, saving, and
  * the chapter runner. Implements the `Director` API that story scripts use.
  */
+/** Tone-mapping exposure at brightness 1 (Settings → Brightness scales it). */
+const BASE_EXPOSURE = 1.25;
+
 export class Engine implements Director {
   readonly state: GameState;
   readonly prefs: Preferences;
@@ -88,6 +91,9 @@ export class Engine implements Director {
   private titleTime = 0;
   private runToken = 0;
   private muzzle: THREE.PointLight;
+  private pmrem: THREE.PMREMGenerator;
+  private envTarget: THREE.WebGLRenderTarget | null = null;
+  private envDawn = -1;
   private tracer: THREE.Line;
   private tracerTimer = 0;
   private muzzleTimer = 0;
@@ -118,12 +124,12 @@ export class Engine implements Director {
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.lowSpec, powerPreference: "high-performance" });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = BASE_EXPOSURE;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // Soft studio reflections so wet ground, metal and skin pick up light from all around.
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envTarget = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this.envTarget.texture;
 
     this.cam = new ThirdPersonCamera(window.innerWidth / window.innerHeight);
     this.applyQuality();
@@ -214,6 +220,7 @@ export class Engine implements Director {
     if (this.postLow !== this.lowSpec) {
       this.post?.dispose();
       this.post = new PostFX(this.renderer, this.scene, this.cam.camera, { bloom: !this.lowSpec });
+      this.post.setAtmosphere(this.world?.atmosphere ?? null);
       this.postLow = this.lowSpec;
       if (this.grade) this.post.setGrade(GRADES[this.grade]);
     }
@@ -227,6 +234,7 @@ export class Engine implements Director {
     this.hud.qteAuto = s.qteAuto;
     this.hud.setLargeSubtitles(s.subtitlesLarge);
     this.sfx.setVolume(s.volume);
+    this.renderer.toneMappingExposure = BASE_EXPOSURE * s.brightness;
   }
 
   // ---------- Title, menus, pause ----------
@@ -317,6 +325,9 @@ export class Engine implements Director {
   private setWorld(world: World): void {
     this.world?.dispose();
     this.world = world;
+    this.envDawn = -1;
+    this.refreshReflections(0);
+    this.post?.setAtmosphere(world.atmosphere ?? null);
   }
 
   private clearChapter(): void {
@@ -692,6 +703,24 @@ export class Engine implements Director {
 
   setDawn(t: number): void {
     this.world.setDawn?.(t);
+    if (Math.abs(t - this.envDawn) > 0.08) this.refreshReflections(t);
+  }
+
+  /**
+   * Reflections and ambient light come from the world's own sky (dark at
+   * night, warm at dawn), so wet ground reflects the night instead of a studio.
+   */
+  private refreshReflections(dawn: number): void {
+    const sky = this.world?.sky;
+    if (!sky) return;
+    this.envDawn = dawn;
+    const envScene = new THREE.Scene();
+    const copy = new THREE.Mesh(sky.geometry, sky.material as THREE.Material);
+    envScene.add(copy);
+    const target = this.pmrem.fromScene(envScene, 0.02, 0.1, 1000);
+    this.envTarget?.dispose();
+    this.envTarget = target;
+    this.scene.environment = target.texture;
   }
 
   alarm(on: boolean): void {

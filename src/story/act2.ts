@@ -28,8 +28,20 @@ function patients(d: Director): Actor[] {
   );
 }
 
-/** Orange flickering light and glowing windows: the hospital burning. */
+/** The hospital burning: fires along the roof and at the door, smoke over the street. */
 function fire(d: Director): void {
+  if (d.world.fire) {
+    for (const [x, y, z, s, light] of [
+      // On the ridge (9.4 m) and down the street-side slope of the roof, and in the doorway.
+      [-4, 9.2, -26, 2.2, false],
+      [2, 9.3, -26, 2.6, true],
+      [-1, 6.8, -23.6, 2.0, false],
+      [5.5, 7.2, -24, 1.8, false],
+      [0.2, 0.3, -20.6, 1.4, true],
+    ] as const)
+      d.world.fire(x, y, z, s, light);
+    return;
+  }
   const light = new THREE.PointLight(0xff7a2a, 40, 30, 1.4);
   light.position.set(0, 5, -26);
   d.world.root.add(light);

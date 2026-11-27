@@ -16,6 +16,8 @@ export interface Settings {
   invertY: boolean;
   quality: Quality;
   volume: number;
+  /** Exposure multiplier, 0.6–1.8 (night scenes are dark; screens differ). */
+  brightness: number;
 }
 
 /** Things that outlive a single playthrough. */
@@ -28,7 +30,16 @@ export const SETTINGS_KEY = "before-dawn.settings";
 export const PROFILE_KEY = "before-dawn.profile";
 
 export function defaultSettings(): Settings {
-  return { difficulty: "story", qteAuto: false, subtitlesLarge: false, sensitivity: 1, invertY: false, quality: "auto", volume: 0.8 };
+  return {
+    difficulty: "story",
+    qteAuto: false,
+    subtitlesLarge: false,
+    sensitivity: 1,
+    invertY: false,
+    quality: "auto",
+    volume: 0.8,
+    brightness: 1,
+  };
 }
 
 export function parseSettings(text: string | null): Settings {
@@ -44,6 +55,7 @@ export function parseSettings(text: string | null): Settings {
       invertY: raw.invertY === true,
       quality: raw.quality === "low" || raw.quality === "high" ? raw.quality : "auto",
       volume: clampNumber(raw.volume, 0, 1, base.volume),
+      brightness: clampNumber(raw.brightness, 0.6, 1.8, base.brightness),
     };
   } catch {
     return base;

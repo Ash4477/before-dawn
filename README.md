@@ -113,6 +113,8 @@ node scripts/build-env.mjs "<MegaKit>/glTF" "<showcase>/public/glb"
 
 The list of models and their sizes in metres is at the top of the script.
 
+**Lighting and effects.** After the scene renders, an atmosphere pass (`src/render/atmosphere.ts`) reads the depth buffer and adds three things: ground mist (height fog integrated along each view ray, broken up by drifting noise), lamp halos (the light each nearby lamp scatters along the visible part of the ray, which has an exact formula, so halos stop at walls) and sun shafts at dawn. Each world sets its mist in `environment()` (kit.ts), and every `kit.lamp`, ceiling light, alarm and fire adds a halo. Reflections and ambient light come from the world's own sky, rendered into the reflection map, so wet ground reflects the night. Smoke, flames, embers and rain splashes are GPU particles (`src/render/particles.ts`): positions are worked out in the shader from time and a seed, so they cost no CPU time; use `kit.smoke()`, `kit.fire()` or `world.fire()` from the story. Settings → Brightness scales the exposure for dark screens.
+
 **Quality.** Settings → Quality: "auto" uses the low tier (no shadows, no bloom, lighter scenery) on touch devices, and also switches to it if the frame rate stays under 24 fps for five seconds.
 
 **Saving.** Progress saves automatically in the browser at every checkpoint. Settings, unlocked chapters and endings seen are kept separately.

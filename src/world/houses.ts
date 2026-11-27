@@ -28,6 +28,8 @@ export interface HouseOptions {
   solid?: boolean;
   /** Cast shadows (default true; off for far scenery). */
   shadow?: boolean;
+  /** Allow chimney smoke (default true). */
+  smoke?: boolean;
 }
 
 const STOREY = 3.12;
@@ -189,8 +191,15 @@ export function buildHouse(
   put(`Roof_RoundTiles_${W}x${D}`, 0, top, 0);
   put(`Roof_Front_Brick${W}`, 0, top, D / 2 - inset, 0);
   put(`Roof_Front_Brick${W}`, 0, top, -D / 2 + inset, Math.PI);
-  if (style === "village" && rand() < 0.75)
-    put(rand() < 0.5 ? "Prop_Chimney" : "Prop_Chimney2", W / 4, top + 0.6, (rand() - 0.5) * (D - 3));
+  if (style === "village" && rand() < 0.75) {
+    const cz = (rand() - 0.5) * (D - 3);
+    const chimney = put(rand() < 0.5 ? "Prop_Chimney" : "Prop_Chimney2", W / 4, top + 0.6, cz);
+    // Some hearths are still burning.
+    if (chimney && o.smoke !== false && rand() < 0.5) {
+      const lx = W / 4;
+      kit.smoke(x + lx * cos + cz * sin, base + top + 0.6 + chimney.bounds.max.y, z - lx * sin + cz * cos, { count: 26, opacity: 0.3 });
+    }
+  }
   // Ivy on some village walls.
   if (style === "village" && rand() < 0.5) {
     const s = sides[Math.floor(rand() * 4)]!;
