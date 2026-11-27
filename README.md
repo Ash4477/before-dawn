@@ -72,7 +72,10 @@ src/
   game/       story state, save files, settings, ending rules
   world/      the five locations, built from a shared kit of boxes, walls, lamps and beds
   story/      the script: one file per act, the cast, and the epilogue
+  render/     post-processing (bloom, colour grade, FXAA), sky, procedural surface textures
   ui/         HUD, subtitles, choices, quick-time events, evidence cards, keypad, menus
+public/models/  character models and animations (generated, see below)
+scripts/        build-models.mjs: turns the Quaternius packs into the two files the game loads
 ```
 
 **Writing story.** Each chapter is a list of steps (checkpoints). A step is an async function that reads top to bottom like a script:
@@ -88,6 +91,16 @@ If the player is spotted or killed, the step restarts from its checkpoint with t
 
 **The visor.** Doubt (0–100) sets the stage: clean (red silhouettes, labels), flicker (people show through for a split second), fracture (cracks, mismatched labels), broken (no visor, full colour). Vigil redacts evidence until the player holds Use to resist, which raises Doubt further.
 
+**Characters.** Everyone is built from one rigged base body (male or female) from `public/models/characters.glb`, with animations from `animations.glb`. Clothing colours are painted in a shader per role, hair is swapped per character, and helmets, packs, rifles and lanterns are simple shapes attached to bones (`src/core/models.ts`). If the model files are missing, the game falls back to the old box figures.
+
+To rebuild the model files, download *Universal Base Characters* and *Universal Animation Library* (Standard) from [quaternius.com](https://quaternius.com), unzip them, and run:
+
+```
+node scripts/build-models.mjs "<path>/Universal Base Characters[Standard]" "<path>/UAL1_Standard.glb"
+```
+
+It merges the bodies and hairs, keeps the 15 animations the game uses, shrinks textures to 512px WebP and compresses the meshes (about 3.5 MB in total).
+
 **Saving.** Progress saves automatically in the browser at every checkpoint. Settings, unlocked chapters and endings seen are kept separately.
 
 ## Publish it
@@ -98,10 +111,15 @@ If the player is spotted or killed, the step restarts from its checkpoint with t
 
 ## Known limits and next steps
 
-- **Placeholder art and sound.** Everyone is made of boxes; sounds are synthesized. Swap `buildHumanoid` (src/core/humanoid.ts) for rigged models and `Sfx` (src/engine/audio.ts) for recorded audio. ohmygame can generate both.
+- **Simple level geometry and synthesized sound.** Buildings are textured boxes and the sounds are synthesized. Swap `Sfx` (src/engine/audio.ts) for recorded audio; ohmygame can generate it.
+- **Gear is basic shapes.** Helmets, packs and weapons are primitives attached to the skeleton. Real props (a CC0 weapon pack, for example) would look better.
 - **No voice acting.** All dialogue is subtitles.
 - **Not yet tested on real phones.** It was tested in a phone-sized touch browser; check performance on a mid-range device before the mobile release.
 - **Simple AI.** Guards walk fixed routes with vision cones; enemies fight from fixed cover. There is no pathfinding.
+
+## Credits
+
+Characters and animations: *Universal Base Characters* and *Universal Animation Library* by [Quaternius](https://quaternius.com), released under CC0 (public domain).
 
 ## Working on it with ohmygame
 
