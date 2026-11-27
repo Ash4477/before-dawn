@@ -14,12 +14,12 @@ export function buildRailYard(scene: THREE.Scene, opts: WorldOptions, mode: "nig
   environment(scene, kit, mode === "memory" ? "memory" : "night-rain");
   const H = { w: 22, d: 34 };
 
-  kit.ground(H.w * 2 + 40, H.d * 2 + 40, M.dirt());
+  kit.ground(H.w * 2 + 40, H.d * 2 + 40, mode === "memory" ? M.dirt() : M.dirtWet());
 
   // Three tracks with gravel beds, rails and sleepers.
   const trackLength = H.d * 2 - 6;
   for (const tx of [-9, 0, 9]) {
-    kit.box(tx, 0, 3.2, 0.08, trackLength, M.gravel(), { solid: false, shadow: false });
+    kit.box(tx, 0, 3.2, 0.08, trackLength, mode === "memory" ? M.gravel() : M.gravelWet(), { solid: false, shadow: false });
     kit.box(tx - 0.72, 0, 0.1, 0.22, trackLength, M.metal(), { solid: false, y: 0.08, shadow: false });
     kit.box(tx + 0.72, 0, 0.1, 0.22, trackLength, M.metal(), { solid: false, y: 0.08, shadow: false });
     const count = Math.floor(trackLength / 0.9);

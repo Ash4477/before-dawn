@@ -45,7 +45,6 @@ body {
   height: 100dvh;
   display: block;
   touch-action: none;
-  transition: filter 1.2s ease;
 }
 
 #overlay {
@@ -101,8 +100,7 @@ kbd {
   transition: opacity 1.2s ease;
   background:
     repeating-linear-gradient(0deg, rgba(255, 60, 50, 0.035) 0 1px, transparent 1px 3px),
-    radial-gradient(ellipse at center, transparent 55%, rgba(60, 0, 0, 0.35) 100%),
-    linear-gradient(rgba(70, 95, 60, 0.12), rgba(70, 95, 60, 0.12));
+    radial-gradient(ellipse at center, transparent 55%, rgba(60, 0, 0, 0.35) 100%);
 }
 
 .visor-scan.is-on {

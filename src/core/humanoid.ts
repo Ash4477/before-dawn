@@ -11,6 +11,8 @@ export type Prop = "rifle" | "bucket" | "radio" | "clipboard" | "lantern" | "non
 export type Pose = "stand" | "down" | "sit" | "lie" | "handsup" | "kneel";
 
 export interface HumanoidSpec {
+  /** Used to pick a body (e.g. Lena gets the female model). */
+  name?: string;
   top: number;
   pants: number;
   skin?: number;
@@ -25,21 +27,33 @@ export interface HumanoidSpec {
   visorLens?: boolean;
 }
 
+/**
+ * What the game needs from a character body, whether it is the box-built
+ * placeholder or a rigged glTF model.
+ */
 export interface Rig {
+  root: THREE.Object3D;
+  /** All visible meshes, for hit tests and visor looks. */
+  parts: THREE.Mesh[];
+  scale: number;
+  /** The red visor lens on Concord soldiers, or null. */
+  lens: THREE.Mesh | null;
+  /** 0 standing, 1 fully crouched (the camera follows this). */
+  crouch: number;
+  animate(dt: number, a: AnimInput): void;
+  /** Visor outline thickness in the body's own units. */
+  outlineScale?: number;
+}
+
+/** The placeholder body made of boxes. */
+export interface BoxRig extends Rig {
   root: THREE.Group;
-  /** Everything above the feet; tilts for crouch, falls for "down". */
   body: THREE.Group;
   legL: THREE.Object3D;
   legR: THREE.Object3D;
   arms: THREE.Group;
   prop: THREE.Group;
-  /** All visible meshes, for hit tests and visor looks. */
-  parts: THREE.Mesh[];
-  scale: number;
-  lens: THREE.Mesh | null;
-  // Animation state.
   stride: number;
-  crouch: number;
   poseBlend: number;
 }
 
@@ -76,7 +90,7 @@ function boxGeo(w: number, h: number, d: number): THREE.BoxGeometry {
   return g;
 }
 
-export function buildHumanoid(spec: HumanoidSpec): Rig {
+export function buildHumanoid(spec: HumanoidSpec): BoxRig {
   const scale = spec.scale ?? 1;
   const skin = flatMaterial(spec.skin ?? 0xb08868, { roughness: 0.8 });
   const top = flatMaterial(spec.top);
@@ -166,7 +180,22 @@ export function buildHumanoid(spec: HumanoidSpec): Rig {
   }
 
   root.scale.setScalar(scale);
-  return { root, body, legL, legR, arms, prop, parts, scale, lens, stride: 0, crouch: 0, poseBlend: 0 };
+  const rig: BoxRig = {
+    root,
+    body,
+    legL,
+    legR,
+    arms,
+    prop,
+    parts,
+    scale,
+    lens,
+    stride: 0,
+    crouch: 0,
+    poseBlend: 0,
+    animate: (dt, a) => animateHumanoid(rig, dt, a),
+  };
+  return rig;
 }
 
 export interface AnimInput {
@@ -180,7 +209,7 @@ export interface AnimInput {
 }
 
 /** Procedural animation: walk cycle, crouch, aim and a few static poses. */
-export function animateHumanoid(rig: Rig, dt: number, a: AnimInput): void {
+export function animateHumanoid(rig: BoxRig, dt: number, a: AnimInput): void {
   const damp = THREE.MathUtils.damp;
   rig.crouch = damp(rig.crouch, a.crouching || a.pose === "kneel" ? 1 : 0, 12, dt);
 

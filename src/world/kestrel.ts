@@ -15,8 +15,8 @@ export function buildArchive(scene: THREE.Scene, opts: WorldOptions): World {
   environment(scene, kit, "base-night");
 
   // ---------- Outside ----------
-  kit.ground(70, 70, M.gravel());
-  kit.patch(0, 6, 8, 30, M.road());
+  kit.ground(70, 70, M.gravelWet());
+  kit.patch(0, 6, 8, 30, M.asphaltWet());
   kit.box(0, -26, 52, 3, 0.3, M.metalDark());
   kit.box(-26, 0, 0.3, 3, 52, M.metalDark());
   kit.box(26, 0, 0.3, 3, 52, M.metalDark());
@@ -131,8 +131,8 @@ export function buildKestrel(scene: THREE.Scene, opts: WorldOptions): World {
   const setSky = environment(scene, kit, "base-night");
 
   kit.ground(100, 100, M.gravel());
-  kit.patch(0, 0, 8, 80, M.road());
-  kit.patch(0, -2, 60, 8, M.road(), 0.012);
+  kit.patch(0, 0, 8, 80, M.asphalt());
+  kit.patch(0, -2, 60, 8, M.asphalt(), 0.012);
   // Perimeter.
   kit.box(-36, 0, 0.3, 3, 84, M.metalDark());
   kit.box(36, 0, 0.3, 3, 84, M.metalDark());

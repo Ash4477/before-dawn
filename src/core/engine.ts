@@ -14,6 +14,9 @@ import { buildRailYard } from "../world/railYard";
 import { Actor, type ActorContext, type ActorSpec, type PatrolPoint } from "./actor";
 import { Goto, Quit, Restart, type ChapterDef, type Director, type InteractOptions, type NextChapter } from "./director";
 import { Visor } from "./visor";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { GRADES, PostFX } from "../render/post";
+import { loadCharacterLibrary } from "./models";
 
 /** Longest frame step we simulate, so a hitch never teleports anyone through walls. */
 const MAX_STEP = 1 / 20;
@@ -103,8 +106,9 @@ export class Engine implements Director {
     this.state = new GameState(this.saves.load() ?? undefined);
 
     this.input = new Input(canvas, overlay);
-    this.visor = new Visor(canvas, overlay);
+    this.visor = new Visor(overlay);
     this.visor.onGlitch = () => this.sfx.glitch();
+    this.visor.onGrade = (g) => this.post?.setGrade(GRADES[g]);
     this.hud = new Hud(overlay, this.input.touch);
     this.menu = new Menu(overlay, this.prefs, this.input.touch);
 
@@ -112,9 +116,13 @@ export class Engine implements Director {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.applyQuality();
+    // Soft studio reflections so wet ground, metal and skin pick up light from all around.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
 
     this.cam = new ThirdPersonCamera(window.innerWidth / window.innerHeight);
+    this.applyQuality();
     this.scene.add(this.player.object);
 
     this.muzzle = new THREE.PointLight(0xffc27a, 0, 7, 2);
@@ -166,6 +174,12 @@ export class Engine implements Director {
     this.bindLifecycle();
     this.resize();
     this.showTitle();
+    // Character models load in the background; chapters wait for them.
+    this.modelsReady = loadCharacterLibrary()
+      .then((lib) => {
+        if (lib) this.player.rebuild();
+      })
+      .catch((e) => console.warn("[models] using placeholder bodies:", e));
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
@@ -178,9 +192,19 @@ export class Engine implements Director {
     return { shadows: !this.lowSpec, lowSpec: this.lowSpec };
   }
 
+  private post: PostFX | null = null;
+  private postLow: boolean | null = null;
+
   private applyQuality(): void {
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.lowSpec ? 1.25 : 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.lowSpec ? 1.25 : 1.75));
     this.renderer.shadowMap.enabled = !this.lowSpec;
+    // Rebuild the post-processing chain when the quality tier changes.
+    if (this.postLow !== this.lowSpec) {
+      this.post?.dispose();
+      this.post = new PostFX(this.renderer, this.scene, this.cam.camera, { bloom: !this.lowSpec });
+      this.postLow = this.lowSpec;
+    }
+    this.post?.setSize(window.innerWidth, window.innerHeight);
   }
 
   private applySettings(): void {
@@ -190,7 +214,6 @@ export class Engine implements Director {
     this.hud.qteAuto = s.qteAuto;
     this.hud.setLargeSubtitles(s.subtitlesLarge);
     this.sfx.setVolume(s.volume);
-    this.visor.gradeEnabled = s.quality !== "low";
   }
 
   // ---------- Title, menus, pause ----------
@@ -295,8 +318,11 @@ export class Engine implements Director {
     this.sfx.alarm(false);
   }
 
+  private modelsReady: Promise<void> = Promise.resolve();
+
   async startChapter(id: ChapterId, step: string | null): Promise<void> {
     const token = ++this.runToken;
+    await this.modelsReady;
     this.scope.abort(new Quit());
     this.hud.cancelAll();
     this.menu.hide();
@@ -689,7 +715,7 @@ export class Engine implements Director {
     this.world.update(dt, this.cam.camera);
     const actors = this.mode === "play" ? [...this.keepActors, ...this.scope.actors] : [];
     this.visor.update(dt, this.state.visorStage, actors, this.cam.camera, window.innerWidth, window.innerHeight, this.world.colliders);
-    this.renderer.render(this.scene, this.cam.camera);
+    this.post!.render(realDt);
   }
 
   private titleFrame(dt: number): void {
@@ -763,8 +789,11 @@ export class Engine implements Director {
       onShot: (a, hit) => this.enemyShot(a, hit),
     };
     let detection = 0;
+    const camPos = this.cam.camera.position;
     for (const a of actors) {
       a.update(dt, ctx);
+      // Hide anyone the camera is passing through (usually a companion beside the player).
+      a.object.visible = Math.hypot(a.position.x - camPos.x, a.position.z - camPos.z) > 0.75 || camPos.y > 2.6;
       if (a.vision && this.stealthOn) detection = Math.max(detection, a.vision.meter);
     }
     if (this.stealthOn && detection >= 1) this.failSoon("You were spotted. Back to the checkpoint.");
@@ -974,6 +1003,7 @@ export class Engine implements Director {
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.cam.resize(w / h);
+    this.post?.setSize(w, h);
   }
 
   /** Chapter title for the HUD and menus. */

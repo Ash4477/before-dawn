@@ -11,9 +11,9 @@ export function buildDunmar(scene: THREE.Scene, opts: WorldOptions): World {
   const kit = new Kit(scene, opts);
   environment(scene, kit, "village-night");
 
-  kit.ground(70, 90, M.grass());
-  kit.patch(0, 4, 9, 64, M.road());
-  kit.patch(0, 0, 18, 14, M.road(), 0.012);
+  kit.ground(70, 90, M.grassWet());
+  kit.patch(0, 4, 9, 64, M.roadWet());
+  kit.patch(0, 0, 18, 14, M.roadWet(), 0.012);
 
   // Houses along the street.
   const houseW = (x: number, z: number, w: number, d: number, lit: boolean) => kit.house(x, z, w, d, 3, M.plaster(), lit);

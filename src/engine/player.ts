@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { animateHumanoid, buildHumanoid, type Rig } from "../core/humanoid";
+import { type Rig } from "../core/humanoid";
+import { createBody } from "../core/models";
 import { nearCover, resolveCircle, type Box } from "./collision";
 import type { MoveVector } from "./input";
 
@@ -7,6 +8,17 @@ import type { MoveVector } from "./input";
 const SPEED = { walk: 3.2, run: 5.6, crouch: 1.7, aim: 2.1 };
 const ACCELERATION = 14;
 export const PLAYER_RADIUS = 0.35;
+
+const PLAYER_LOOK = {
+  top: 0x66724f,
+  pants: 0x3d4235,
+  vest: 0x3d4235,
+  headwear: "helmet",
+  headwearColor: 0x66724f,
+  prop: "rifle",
+  visorLens: true,
+  skin: 0xb08868,
+} as const;
 const TURN_SPEED = 12;
 
 export interface PlayerInput {
@@ -22,7 +34,7 @@ export interface PlayerInput {
 export class Player {
   readonly object = new THREE.Group();
   readonly velocity = new THREE.Vector3();
-  readonly rig: Rig;
+  rig: Rig;
   crouching = false;
   /** True when crouched next to something tall enough to hide behind. */
   inCover = false;
@@ -33,15 +45,14 @@ export class Player {
   health = 100;
 
   constructor() {
-    this.rig = buildHumanoid({
-      top: 0x66724f,
-      pants: 0x3d4235,
-      vest: 0x3d4235,
-      headwear: "helmet",
-      headwearColor: 0x66724f,
-      prop: "rifle",
-      visorLens: true,
-    });
+    this.rig = createBody(PLAYER_LOOK);
+    this.object.add(this.rig.root);
+  }
+
+  /** Swaps in a new body (e.g. once the character models have loaded). */
+  rebuild(): void {
+    this.object.remove(this.rig.root);
+    this.rig = createBody(PLAYER_LOOK);
     this.object.add(this.rig.root);
   }
 
@@ -107,13 +118,13 @@ export class Player {
     this.object.rotation.y = this.yaw;
 
     this.inCover = this.crouching && nearCover(this.position.x, this.position.z, PLAYER_RADIUS + 0.45, 0.9, colliders);
-    animateHumanoid(this.rig, dt, { speed: flatSpeed, crouching: this.crouching, aiming, pose: "stand", armed: true });
+    this.rig.animate(dt, { speed: flatSpeed, crouching: this.crouching, aiming, pose: "stand", armed: true });
   }
 
   /** Animates in place, e.g. during cutscenes. */
   idle(dt: number): void {
     this.velocity.set(0, 0, 0);
-    animateHumanoid(this.rig, dt, { speed: 0, crouching: this.crouching, aiming: false, pose: "stand", armed: true });
+    this.rig.animate(dt, { speed: 0, crouching: this.crouching, aiming: false, pose: "stand", armed: true });
   }
 }
 

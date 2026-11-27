@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { resolveCircle, sightBlocked, type Box } from "../engine/collision";
 import { approachAngle } from "../engine/player";
-import { animateHumanoid, buildHumanoid, type HumanoidSpec, type Pose, type Rig } from "./humanoid";
+import { type HumanoidSpec, type Pose, type Rig } from "./humanoid";
+import { createBody } from "./models";
 
 /**
  * Non-player characters: Theo, Lena, Dace, soldiers, militia, civilians.
@@ -69,6 +70,48 @@ const CONE_ALERT = new THREE.Color(0xff3020);
 
 export type Look = "true" | "hostile" | "civilian";
 
+/** Inverted-hull outline material for skinned bodies: pushes vertices out along their normals. */
+const skinnedOutlines = new Map<number, THREE.MeshBasicMaterial>();
+function skinnedOutline(thickness: number): THREE.MeshBasicMaterial {
+  const key = Math.round(thickness * 1e5);
+  let m = skinnedOutlines.get(key);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ color: 0xff2a2a, side: THREE.BackSide, fog: false });
+    m.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <skinning_vertex>",
+        `#include <skinning_vertex>\n  transformed += normalize(objectNormal) * ${thickness.toFixed(5)};`,
+      );
+    };
+    m.customProgramCacheKey = () => `outline${key}`;
+    skinnedOutlines.set(key, m);
+  }
+  return m;
+}
+
+/** A red outline around one body part, for Vigil's "hostile" look. */
+function outlineFor(part: THREE.Mesh, thickness: number): THREE.Mesh {
+  if ((part as THREE.SkinnedMesh).isSkinnedMesh) {
+    const sk = part as THREE.SkinnedMesh;
+    const o = new THREE.SkinnedMesh(sk.geometry, skinnedOutline(thickness));
+    o.bind(sk.skeleton, sk.bindMatrix);
+    o.frustumCulled = false;
+    o.castShadow = false;
+    sk.parent?.add(o);
+    o.position.copy(sk.position);
+    o.quaternion.copy(sk.quaternion);
+    o.scale.copy(sk.scale);
+    return o;
+  }
+  const geo = part.geometry as THREE.BoxGeometry;
+  const { width = 0.3, height = 0.3, depth = 0.3 } = geo.parameters ?? {};
+  const o = new THREE.Mesh(geo, OUTLINE);
+  o.scale.set(1 + 0.09 / width, 1 + 0.09 / height, 1 + 0.09 / depth);
+  o.castShadow = false;
+  part.add(o);
+  return o;
+}
+
 export class Actor {
   readonly object = new THREE.Group();
   readonly rig: Rig;
@@ -97,7 +140,7 @@ export class Actor {
   private stuckTime = 0;
 
   constructor(spec: ActorSpec) {
-    this.rig = buildHumanoid(spec);
+    this.rig = createBody(spec);
     this.name = spec.name ?? "";
     this.tag = spec.tag ?? "none";
     this.pose = spec.pose ?? "stand";
@@ -206,21 +249,11 @@ export class Actor {
     if (look === this.look) return;
     this.look = look;
     for (const part of this.rig.parts) {
-      if (part === this.rig.lens) continue;
+      if (part === this.rig.lens || part.userData.hitbox) continue;
       part.material = look === "true" ? part.userData.trueMat : look === "hostile" ? HOSTILE_SILHOUETTE : CIVILIAN_SILHOUETTE;
     }
     if (look === "hostile" && !this.outlines) {
-      this.outlines = this.rig.parts
-        .filter((p) => p !== this.rig.lens)
-        .map((part) => {
-          const geo = part.geometry as THREE.BoxGeometry;
-          const { width, height, depth } = geo.parameters;
-          const o = new THREE.Mesh(geo, OUTLINE);
-          o.scale.set(1 + 0.09 / width, 1 + 0.09 / height, 1 + 0.09 / depth);
-          o.castShadow = false;
-          part.add(o);
-          return o;
-        });
+      this.outlines = this.rig.parts.filter((p) => p !== this.rig.lens && !p.userData.hitbox).map((part) => outlineFor(part, this.rig.outlineScale ?? 0.02));
     }
     for (const o of this.outlines ?? []) o.visible = look === "hostile";
   }
@@ -262,7 +295,7 @@ export class Actor {
       this.object.rotation.y = this.yaw;
     }
     this.moved = dt > 0 ? Math.hypot(this.position.x - before.x, this.position.z - before.z) / dt : 0;
-    animateHumanoid(this.rig, dt, {
+    this.rig.animate(dt, {
       speed: this.moved,
       crouching: this.crouching,
       aiming: this.behavior.kind === "combat" && !this.crouching,

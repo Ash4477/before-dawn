@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { flatMaterial } from "../core/humanoid";
 import { boxFromCenter, type Box } from "../engine/collision";
+import { Sky, SKIES } from "../render/sky";
+import { surface } from "../render/textures";
 
 /**
  * Shared building blocks for every location: boxes that collide, walls with
@@ -35,38 +37,46 @@ export interface World {
   dispose(): void;
 }
 
+/** Shared materials. Textured surfaces come from render/textures; small props stay flat-shaded. */
 export const M = {
-  dirt: () => flatMaterial(0x2b2a25, { roughness: 1 }),
-  gravel: () => flatMaterial(0x3a3730, { roughness: 1 }),
-  grass: () => flatMaterial(0x252f22, { roughness: 1 }),
-  road: () => flatMaterial(0x34322d, { roughness: 1 }),
-  plaster: () => flatMaterial(0x8a8070),
-  plasterDark: () => flatMaterial(0x5f584d),
-  stone: () => flatMaterial(0x6b665d),
-  wood: () => flatMaterial(0x5a4632),
-  woodDark: () => flatMaterial(0x3a2d21),
-  roof: () => flatMaterial(0x5a3227),
-  roofDark: () => flatMaterial(0x2f2b28),
-  metal: () => flatMaterial(0x46484a, { roughness: 0.6, metalness: 0.4 }),
-  metalDark: () => flatMaterial(0x2a2c2e, { roughness: 0.6, metalness: 0.4 }),
-  concrete: () => flatMaterial(0x6d6c66, { roughness: 1 }),
-  bunker: () => flatMaterial(0x4d5250, { roughness: 1 }),
-  bunkerFloor: () => flatMaterial(0x33363a, { roughness: 1 }),
-  canvas: () => flatMaterial(0x6f6a55),
-  linen: () => flatMaterial(0xc9c3b2),
-  crate: () => flatMaterial(0x6b5638, { roughness: 0.95 }),
-  sandbag: () => flatMaterial(0x7a6e52),
-  olive: () => flatMaterial(0x46503a),
+  dirt: () => surface("dirt", 0x4a4234),
+  dirtWet: () => surface("dirt", 0x4a4234, { wet: true }),
+  gravel: () => surface("gravel", 0x57534b),
+  gravelWet: () => surface("gravel", 0x57534b, { wet: true }),
+  grass: () => surface("grass", 0x343f2c),
+  grassWet: () => surface("grass", 0x343f2c, { wet: true }),
+  road: () => surface("cobbles", 0x5c5850),
+  roadWet: () => surface("cobbles", 0x5c5850, { wet: true }),
+  asphalt: () => surface("asphalt", 0x3c3b38),
+  asphaltWet: () => surface("asphalt", 0x3c3b38, { wet: true }),
+  plaster: () => surface("plaster", 0xa49882),
+  plasterDark: () => surface("plaster", 0x6e665a),
+  stone: () => surface("stone", 0x7d776c),
+  brick: () => surface("brick", 0x7a4a38),
+  wood: () => surface("wood", 0x6a5238),
+  woodDark: () => surface("wood", 0x45372a),
+  roof: () => surface("roof", 0x6e3c2d),
+  roofDark: () => surface("roof", 0x3c3734),
+  metal: () => surface("metal", 0x5c5e60, { metalness: 0.45 }),
+  metalDark: () => surface("metal", 0x36393c, { metalness: 0.45 }),
+  concrete: () => surface("concrete", 0x807e77),
+  bunker: () => surface("bunker", 0x5e6562),
+  bunkerFloor: () => surface("tiles", 0x3f4346),
+  canvas: () => surface("fabric", 0x7d7760),
+  linen: () => surface("fabric", 0xd8d2c0),
+  crate: () => surface("wood", 0x7c6442),
+  sandbag: () => surface("burlap", 0x8a7c5c),
+  olive: () => surface("metal", 0x515c42, { metalness: 0.25 }),
   redCross: () => flatMaterial(0xb3261e),
   paper: () => flatMaterial(0xe6dfcc, { roughness: 1 }),
-  screen: () => flatMaterial(0x0f2a1c, { emissive: 0x2ad17a, emissiveIntensity: 0.9 }),
-  bulb: () => flatMaterial(0xffd9a0, { emissive: 0xffb15c, emissiveIntensity: 3 }),
-  coldBulb: () => flatMaterial(0xdfefff, { emissive: 0xbfe0ff, emissiveIntensity: 2.4 }),
-  redBulb: () => flatMaterial(0x400000, { emissive: 0xff2020, emissiveIntensity: 2.5 }),
-  window: () => flatMaterial(0x1f1a12, { emissive: 0xffb050, emissiveIntensity: 0.9 }),
-  windowDark: () => flatMaterial(0x15181a),
+  screen: () => flatMaterial(0x0f2a1c, { emissive: 0x2ad17a, emissiveIntensity: 1.6 }),
+  bulb: () => flatMaterial(0xffd9a0, { emissive: 0xffb15c, emissiveIntensity: 6 }),
+  coldBulb: () => flatMaterial(0xdfefff, { emissive: 0xbfe0ff, emissiveIntensity: 2.2 }),
+  redBulb: () => flatMaterial(0x400000, { emissive: 0xff2020, emissiveIntensity: 5 }),
+  window: () => flatMaterial(0x1f1a12, { emissive: 0xffa040, emissiveIntensity: 1.8 }),
+  windowDark: () => flatMaterial(0x15181a, { roughness: 0.2, metalness: 0.3 }),
   foliage: () => flatMaterial(0x1f2b1d),
-  trunk: () => flatMaterial(0x2e241a),
+  trunk: () => surface("wood", 0x3a2d20),
 };
 
 export class Kit {
@@ -105,7 +115,7 @@ export class Kit {
     o: { solid?: boolean; y?: number; rotY?: number; shadow?: boolean; collideHeight?: number } = {},
   ): THREE.Mesh {
     const mesh = new THREE.Mesh(
-      this.geo(`b${w}|${h}|${d}`, () => new THREE.BoxGeometry(w, h, d)),
+      this.geo(`b${w}|${h}|${d}`, () => worldUvBox(w, h, d)),
       material,
     );
     mesh.position.set(x, (o.y ?? 0) + h / 2, z);
@@ -128,7 +138,7 @@ export class Kit {
   }
 
   ground(w: number, d: number, material: THREE.Material, x = 0, z = 0): THREE.Mesh {
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
+    const g = new THREE.Mesh(scaleUv(new THREE.PlaneGeometry(w, d), w / 4, d / 4), material);
     g.rotation.x = -Math.PI / 2;
     g.position.set(x, 0, z);
     g.receiveShadow = this.opts.shadows;
@@ -236,7 +246,20 @@ export class Kit {
   /** A lamp post. Only some get a real light, to stay cheap on phones. */
   lamp(x: number, z: number, light: boolean, color = 0xffb36b, height = 5.5): void {
     this.box(x, z, 0.18, height, 0.18, M.metalDark());
-    this.box(x, z, 0.5, 0.18, 0.5, M.bulb(), { y: height, solid: false, shadow: false });
+    this.box(x, z, 0.7, 0.12, 0.7, M.metalDark(), { y: height + 0.18, solid: false, shadow: false });
+    this.box(x, z, 0.5, 0.12, 0.5, M.bulb(), { y: height + 0.06, solid: false, shadow: false });
+    // A faint cone of light through the rain and haze.
+    const cone = new THREE.Mesh(
+      this.geo(`cone${height}`, () => {
+        const g = new THREE.CylinderGeometry(0.25, 2.6, height, 20, 1, true);
+        g.translate(0, height / 2, 0);
+        return g;
+      }),
+      lightConeMaterial(color),
+    );
+    cone.position.set(x, 0, z);
+    cone.renderOrder = 2;
+    this.root.add(cone);
     if (light && !this.opts.lowSpec) {
       const l = new THREE.PointLight(color, 28, 16, 1.6);
       l.position.set(x, height - 0.4, z);
@@ -407,19 +430,24 @@ export function environment(
   preset: "night-rain" | "village-night" | "interior" | "base-night" | "memory" | "rooftop-dawn",
 ): (t: number) => void {
   const presets = {
-    "night-rain": { bg: 0x0b1013, fog: [12, 55], hemi: [0x5d6e7a, 0x1d1b15, 1.15], moon: [0x9fb4c8, 1.1] },
-    "village-night": { bg: 0x0c1015, fog: [14, 60], hemi: [0x5a6878, 0x201c16, 1.1], moon: [0xa9bcd0, 1.0] },
-    interior: { bg: 0x07090a, fog: [10, 40], hemi: [0x46505a, 0x15140f, 0.9], moon: [0x9fb4c8, 0.0] },
-    "base-night": { bg: 0x0b0f14, fog: [16, 70], hemi: [0x56667a, 0x1d1b15, 1.1], moon: [0x9fb4c8, 1.0] },
-    memory: { bg: 0x7d8288, fog: [8, 48], hemi: [0xc9c7c0, 0x5a554a, 1.6], moon: [0xfff2dc, 1.4] },
-    "rooftop-dawn": { bg: 0x2a3550, fog: [30, 140], hemi: [0x8c9bb8, 0x2d2620, 1.3], moon: [0xffb27a, 1.4] },
+    "night-rain": { sky: SKIES.rain, fog: [10, 58], hemi: [0x5d6e7a, 0x1d1b15, 0.95], moon: [0x9fb4c8, 0.9], env: 0.35 },
+    "village-night": { sky: SKIES.rain, fog: [12, 62], hemi: [0x5a6878, 0x201c16, 0.9], moon: [0xa9bcd0, 0.85], env: 0.35 },
+    interior: { sky: SKIES.night, fog: [10, 40], hemi: [0x46505a, 0x15140f, 0.8], moon: [0x9fb4c8, 0.0], env: 0.25 },
+    "base-night": { sky: SKIES.night, fog: [16, 80], hemi: [0x56667a, 0x1d1b15, 0.95], moon: [0x9fb4c8, 0.9], env: 0.3 },
+    memory: { sky: SKIES.memory, fog: [12, 70], hemi: [0xb9b7b0, 0x4a463c, 0.9], moon: [0xfff2dc, 1.1], env: 0.45 },
+    "rooftop-dawn": { sky: SKIES.night, fog: [40, 220], hemi: [0x8c9bb8, 0x2d2620, 1.1], moon: [0xffb27a, 1.4], env: 0.5 },
   } as const;
   const p = presets[preset];
-  const night = { bg: new THREE.Color(p.bg), hemiSky: new THREE.Color(p.hemi[0]), moon: new THREE.Color(p.moon[0]) };
-  const dawn = { bg: new THREE.Color(0x8a6f70), hemiSky: new THREE.Color(0xc0a7a0), moon: new THREE.Color(0xffb27a) };
+  const sky = new Sky(p.sky);
+  kit.root.add(sky.mesh);
+  scene.background = null;
+  scene.environmentIntensity = p.env;
+  scene.fog = new THREE.Fog(sky.horizon.getHex(), p.fog[0], p.fog[1]);
 
-  scene.background = night.bg.clone();
-  scene.fog = new THREE.Fog(p.bg, p.fog[0], p.fog[1]);
+  const hemiNight = new THREE.Color(p.hemi[0]);
+  const hemiDawn = new THREE.Color(0xc0a7a0);
+  const moonNight = new THREE.Color(p.moon[0]);
+  const moonDawn = new THREE.Color(0xffb27a);
   const hemi = new THREE.HemisphereLight(p.hemi[0], p.hemi[1], p.hemi[2]);
   kit.root.add(hemi);
   const moon = new THREE.DirectionalLight(p.moon[0], p.moon[1]);
@@ -434,23 +462,25 @@ export function environment(
     s.bottom = -40;
     s.near = 1;
     s.far = 100;
-    moon.shadow.bias = -0.0008;
+    moon.shadow.bias = -0.0006;
+    moon.shadow.normalBias = 0.02;
   }
   kit.root.add(moon, moon.target);
-  // Shadows follow the camera so they cover wherever the player is.
-  kit.every((_dt, camera) => {
+  // The sky follows the camera; shadows follow it too, so they cover wherever the player is.
+  kit.every((dt, camera) => {
+    sky.update(dt, camera);
     moon.position.set(camera.position.x - 18, 30, camera.position.z + 12);
     moon.target.position.set(camera.position.x, 0, camera.position.z);
   });
 
   return (t: number) => {
-    const bg = night.bg.clone().lerp(dawn.bg, t);
-    scene.background = bg;
-    (scene.fog as THREE.Fog).color.copy(bg);
-    hemi.color.copy(night.hemiSky).lerp(dawn.hemiSky, t);
+    sky.setDawn(t);
+    (scene.fog as THREE.Fog).color.copy(sky.horizon);
+    hemi.color.copy(hemiNight).lerp(hemiDawn, t);
     hemi.intensity = p.hemi[2] + t * 0.5;
-    moon.color.copy(night.moon).lerp(dawn.moon, t);
+    moon.color.copy(moonNight).lerp(moonDawn, t);
     moon.intensity = Math.max(p.moon[1], 0.4) + t * 0.8;
+    scene.environmentIntensity = p.env + t * 0.4;
   };
 }
 
@@ -466,4 +496,55 @@ export function finishWorld(kit: Kit, points: Record<string, Point>, extra: Part
     dispose: () => kit.dispose(),
     ...extra,
   };
+}
+
+/** A box whose UVs are in metres / 2, so textures keep their scale on any size of box. */
+export function worldUvBox(w: number, h: number, d: number, metresPerTile = 2): THREE.BoxGeometry {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  // Face order: +x, -x, +y, -y, +z, -z; four vertices each.
+  const dims: [number, number][] = [
+    [d, h],
+    [d, h],
+    [w, d],
+    [w, d],
+    [w, h],
+    [w, h],
+  ];
+  for (let f = 0; f < 6; f++) {
+    const [su, sv] = dims[f]!;
+    for (let i = 0; i < 4; i++) {
+      const idx = f * 4 + i;
+      uv.setXY(idx, (uv.getX(idx) * su) / metresPerTile, (uv.getY(idx) * sv) / metresPerTile);
+    }
+  }
+  uv.needsUpdate = true;
+  return g;
+}
+
+export function scaleUv<T extends THREE.BufferGeometry>(g: T, su: number, sv: number): T {
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
+  uv.needsUpdate = true;
+  return g;
+}
+
+const coneMats = new Map<number, THREE.Material>();
+function lightConeMaterial(color: number): THREE.Material {
+  let m = coneMats.get(color);
+  if (!m) {
+    m = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uColor: { value: new THREE.Color(color) } },
+      vertexShader: `varying float vY; varying vec3 vN; varying vec3 vView;
+        void main() { vY = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vView = normalize(-mv.xyz); vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform vec3 uColor; varying float vY; varying vec3 vN; varying vec3 vView;
+        void main() { float rim = pow(1.0 - abs(dot(vN, vView)), 1.5); float a = vY * vY * 0.11 * (1.0 - rim * 0.6); gl_FragColor = vec4(uColor * a, a); }`,
+    });
+    coneMats.set(color, m);
+  }
+  return m;
 }

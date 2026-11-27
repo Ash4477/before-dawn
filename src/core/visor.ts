@@ -16,14 +16,13 @@ import type { Actor } from "./actor";
  */
 
 export type VisorMode = "visor" | "off" | "memory";
+export type GradeName = "visor" | "fracture" | "clear" | "memory";
 
 const LABELS: Record<string, string> = { hostile: "HOSTILE", civilian: "NON-COMBATANT", ally: "CONCORD" };
 const MISMATCH = ["CIVILIAN?", "ERROR", "HOSTILE", "UNKNOWN", "MEDIC", "CHILD?"];
 
 export class Visor {
   mode: VisorMode = "visor";
-  /** Turns the colour grade off on low graphics settings. */
-  gradeEnabled = true;
   private stage: VisorStage = "clean";
   private flickerTimer = 4;
   private labelsRoot: HTMLElement;
@@ -34,13 +33,12 @@ export class Visor {
   private glitchTimer = 0;
   private mismatchTimer = 0;
   private v = new THREE.Vector3();
-  private lastFilter = "";
+  private lastGrade: GradeName | "" = "";
   onGlitch: () => void = () => undefined;
+  /** Called when the colour grade should change (the post-processing does the work). */
+  onGrade: (grade: GradeName) => void = () => undefined;
 
-  constructor(
-    private canvas: HTMLCanvasElement,
-    overlay: HTMLElement,
-  ) {
+  constructor(overlay: HTMLElement) {
     overlay.insertAdjacentHTML(
       "afterbegin",
       `<div class="visor-scan" aria-hidden="true"></div>
@@ -163,16 +161,10 @@ export class Visor {
   }
 
   private applyGrade(active: boolean): void {
-    let filter = "none";
-    if (this.gradeEnabled) {
-      if (this.mode === "memory") filter = "grayscale(0.55) sepia(0.45) brightness(1.15) contrast(0.92)";
-      // No hue shift here: Vigil's red outlines must stay red. The green cast comes from the scan overlay.
-      else if (active) filter = this.stage === "fracture" ? "saturate(0.65) contrast(1.14)" : "saturate(0.6) contrast(1.08)";
-      else filter = "saturate(1.12) contrast(1.03)";
-    }
-    if (filter !== this.lastFilter) {
-      this.canvas.style.filter = filter;
-      this.lastFilter = filter;
+    const grade: GradeName = this.mode === "memory" ? "memory" : active ? (this.stage === "fracture" ? "fracture" : "visor") : "clear";
+    if (grade !== this.lastGrade) {
+      this.lastGrade = grade;
+      this.onGrade(grade);
     }
   }
 }

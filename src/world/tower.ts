@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { environment, finishWorld, Kit, M, type World, type WorldOptions } from "./kit";
+import { environment, finishWorld, Kit, M, scaleUv, type World, type WorldOptions } from "./kit";
 
 /**
  * Act 4: the Dunmar radio tower. The radio room at its base (Old Pell's
@@ -10,8 +10,8 @@ export function buildRadioRoom(scene: THREE.Scene, opts: WorldOptions): World {
   const setSky = environment(scene, kit, "village-night");
   setSky(0.25);
 
-  kit.ground(60, 60, M.grass());
-  kit.patch(0, 14, 5, 16, M.road());
+  kit.ground(60, 60, M.grassWet());
+  kit.patch(0, 14, 5, 16, M.roadWet());
   // The tower's base: a stone room, door south, stair door in the north-east corner.
   kit.room(0, 0, 12, 10, 3.2, M.stone(), { s: [{ at: 6, width: 1.6 }], n: [{ at: 10.5, width: 1.2 }] });
   kit.box(0, 0, 12.6, 0.3, 10.6, M.roofDark(), { y: 3.2, solid: false });
@@ -68,7 +68,7 @@ export function buildRoof(scene: THREE.Scene, opts: WorldOptions): World {
   setSky(0.5);
   // The roof deck.
   kit.box(0, 0, 16, 0.4, 16, M.concrete(), { y: -0.4, solid: false });
-  const deck = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), M.concrete());
+  const deck = new THREE.Mesh(scaleUv(new THREE.PlaneGeometry(16, 16), 6, 6), M.concrete());
   deck.rotation.x = -Math.PI / 2;
   deck.position.y = 0.001;
   deck.receiveShadow = opts.shadows;
@@ -88,7 +88,7 @@ export function buildRoof(scene: THREE.Scene, opts: WorldOptions): World {
   kit.box(3, -3, 0.2, 0.2, 1.4, M.metal(), { y: 7, solid: false });
 
   // Dunmar far below: a ring of rooftops and fields in the dawn haze.
-  const below = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), M.grass());
+  const below = new THREE.Mesh(scaleUv(new THREE.PlaneGeometry(400, 400), 60, 60), M.grass());
   below.rotation.x = -Math.PI / 2;
   below.position.y = -28;
   kit.root.add(below);
