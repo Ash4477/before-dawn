@@ -43,6 +43,10 @@ export interface Rig {
   animate(dt: number, a: AnimInput): void;
   /** Visor outline thickness in the body's own units. */
   outlineScale?: number;
+  /** The rifle's muzzle, where shots and the flash come from (realistic bodies only). */
+  muzzle?: THREE.Object3D | null;
+  /** A shot was fired: kick the upper body back a little. */
+  recoil?(): void;
 }
 
 /** The placeholder body made of boxes. */

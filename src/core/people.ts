@@ -231,6 +231,28 @@ function bodyFor(spec: HumanoidSpec): string {
 // ---------- The rig ----------
 
 const TURN = Math.PI; // Mixamo bodies face +Z; the game's forward is -Z.
+const _x = new THREE.Vector3(1, 0, 0);
+
+/** The barrel tip in the rifle's own space: the middle of the vertices at its far (-Z) end. */
+let muzzleCache: THREE.Vector3 | null = null;
+function muzzleOf(rifle: THREE.Object3D): THREE.Vector3 {
+  if (muzzleCache) return muzzleCache;
+  rifle.updateMatrixWorld(true);
+  const inv = rifle.matrixWorld.clone().invert();
+  const pts: THREE.Vector3[] = [];
+  rifle.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const m = inv.clone().multiply(mesh.matrixWorld);
+    const pos = mesh.geometry.attributes.position!;
+    for (let i = 0; i < pos.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m));
+  });
+  const minZ = Math.min(...pts.map((p) => p.z));
+  const tip = pts.filter((p) => p.z < minZ + 0.015);
+  const c = tip.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(Math.max(1, tip.length));
+  muzzleCache = c;
+  return c;
+}
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 
@@ -359,10 +381,14 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
 
   // The rifle: in the hands when armed, slung on the back otherwise.
   let rifle: THREE.Object3D | null = null;
+  let muzzle: THREE.Object3D | null = null;
   const inHands = new THREE.Matrix4();
   const onBack = new THREE.Matrix4();
   if (spec.prop === "rifle" && lib.gear.has("rifle") && gripR && gripL && chest) {
     rifle = lib.gear.get("rifle")!.clone();
+    muzzle = new THREE.Object3D();
+    muzzle.position.copy(muzzleOf(rifle));
+    rifle.add(muzzle);
     pose("armedIdle");
     const r = posOf(gripR, 1.2);
     const l = posOf(gripL, 1.3);
@@ -389,6 +415,7 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
     onBack.copy(sling.matrix);
     sling.removeFromParent();
   }
+  let kick = 0;
   let rifleArmed = true;
   const holdRifle = (armed: boolean) => {
     if (!rifle || armed === rifleArmed) return;
@@ -442,6 +469,10 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
     lens,
     crouch: 0,
     outlineScale: 0.018 / fit,
+    muzzle,
+    recoil() {
+      kick = 1;
+    },
     animate(dt: number, a: AnimInput) {
       rig.crouch = THREE.MathUtils.damp(rig.crouch, a.crouching || a.pose === "kneel" ? 1 : 0, 10, dt);
       const armed = a.armed && spec.prop === "rifle";
@@ -465,7 +496,8 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
       const next = action(state) ?? action("idle");
       if (next && next !== current) {
         next.reset().play();
-        if (current) next.crossFadeFrom(current, state === "death" ? 0.12 : 0.25, false);
+        // Raising the rifle to shoot is quick; other changes blend more slowly.
+        if (current) next.crossFadeFrom(current, state === "death" ? 0.12 : state === "aim" ? 0.1 : 0.25, false);
         current = next;
         currentState = state;
       }
@@ -480,6 +512,12 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
         }
       }
       mixer.update(dt);
+      // Recoil: the chest snaps back and settles over about a fifth of a second.
+      if (kick > 0.001 && chest) {
+        _q.setFromAxisAngle(_x, -0.09 * kick);
+        chest.quaternion.multiply(_q);
+        kick *= Math.exp(-dt * 16);
+      }
 
       if (held.children.length && handR) {
         root.updateMatrixWorld(true);

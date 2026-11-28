@@ -963,13 +963,17 @@ export class Engine implements Director {
 
   private fire(actors: Actor[]): void {
     this.sfx.shot();
+    this.player.shoot(this.cam.yaw);
     const p = this.player.position;
     const yaw = this.player.yaw;
-    const muzzle = new THREE.Vector3(
-      p.x - Math.sin(yaw) * 0.75 + Math.cos(yaw) * 0.12,
-      p.y + this.player.shoulderHeight - 0.15,
-      p.z - Math.cos(yaw) * 0.75 - Math.sin(yaw) * 0.12,
-    );
+    const tip = this.player.rig.muzzle;
+    const muzzle = tip
+      ? (this.player.object.updateMatrixWorld(true), tip.getWorldPosition(new THREE.Vector3()))
+      : new THREE.Vector3(
+          p.x - Math.sin(yaw) * 0.75 + Math.cos(yaw) * 0.12,
+          p.y + this.player.shoulderHeight - 0.15,
+          p.z - Math.cos(yaw) * 0.75 - Math.sin(yaw) * 0.12,
+        );
     this.muzzle.position.copy(muzzle);
     this.muzzle.intensity = 25;
     this.muzzleTimer = 0.05;

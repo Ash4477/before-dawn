@@ -82,13 +82,27 @@ export class Player {
     this.object.rotation.y = yaw;
   }
 
+  /** Seconds left with the rifle raised after a shot from the hip. */
+  private fireHold = 0;
+
+  /** A shot: turn to the crosshair and raise the rifle, even without aiming. */
+  shoot(cameraYaw: number): void {
+    this.fireHold = 0.7;
+    this.yaw = cameraYaw;
+    this.object.rotation.y = cameraYaw;
+    this.rig.recoil?.();
+  }
+
   update(dt: number, input: PlayerInput, colliders: readonly Box[]): void {
     if (input.toggleCrouch) this.crouching = !this.crouching;
-    const aiming = input.aiming && this.armed;
+    this.fireHold = Math.max(0, this.fireHold - dt);
+    // Aiming, or just fired: rifle up, facing where the camera looks.
+    const aiming = (input.aiming || this.fireHold > 0) && this.armed;
+    const slow = input.aiming && this.armed;
     // Running stands you up.
     if (input.running && this.crouching && !aiming && Math.hypot(input.move.x, input.move.y) > 0.5) this.crouching = false;
 
-    const speed = aiming ? SPEED.aim : this.crouching ? SPEED.crouch : input.running ? SPEED.run : SPEED.walk;
+    const speed = slow ? SPEED.aim : this.crouching ? SPEED.crouch : input.running ? SPEED.run : SPEED.walk;
 
     // Movement relative to the camera. Camera yaw 0 looks down -Z.
     const sin = Math.sin(input.cameraYaw);
