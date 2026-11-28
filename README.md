@@ -75,8 +75,9 @@ src/
   story/      the script: one file per act, the cast, and the epilogue
   render/     post-processing (bloom, colour grade, FXAA), sky, procedural surface textures
   ui/         HUD, subtitles, choices, quick-time events, evidence cards, keypad, menus
-public/models/  characters, animations and environment models (generated, see below)
-scripts/        build-models.mjs and build-env.mjs: turn the Quaternius packs into those files
+public/models/  characters, animations, gear and environment models (generated, see below)
+public/textures/ photo-scanned surfaces and sky panoramas (generated, see below)
+scripts/        build scripts that turn the downloaded asset packs into those files
 propsheet.html  dev page (npm run dev, then /propsheet.html): every environment model in a grid
 ```
 
@@ -93,7 +94,7 @@ If the player is spotted or killed, the step restarts from its checkpoint with t
 
 **The visor.** Doubt (0–100) sets the stage: clean (red silhouettes, labels), flicker (people show through for a split second), fracture (cracks, mismatched labels), broken (no visor, full colour). Vigil redacts evidence until the player holds Use to resist, which raises Doubt further.
 
-**Characters.** Everyone is built from one rigged base body (male or female) from `public/models/characters.glb`, with animations from `animations.glb`. Clothing colours are painted in a shader per role, hair is swapped per character, and helmets, packs, rifles and lanterns are simple shapes attached to bones (`src/core/models.ts`). If the model files are missing, the game falls back to the old box figures.
+**Characters.** The cast is four Mixamo bodies (a gas-masked soldier, a man and two women) in `public/models/people.glb`, animated by Mixamo clips from `moves.glb` (`src/core/people.ts`). Each role picks a body, its clothes are re-dyed in a shader (folds and seams kept from the texture), and the rifle, radio, lantern, bucket and clipboard from `gear.glb` are attached to the hands, slung on the back while walking unarmed. The rifle is lined up from where both hands sit in the "Rifle Idle" pose, so it stays in the grip. Clips recorded on one Mixamo skeleton are re-expressed for the others' rest pose when first used. Without `people.glb` the game uses the Quaternius cast (`characters.glb`, `animations.glb`, `src/core/models.ts`), and without either, box figures.
 
 To rebuild the model files, download *Universal Base Characters* and *Universal Animation Library* (Standard) from [quaternius.com](https://quaternius.com), unzip them, and run:
 
@@ -129,19 +130,34 @@ The list of models and their sizes in metres is at the top of the script.
 
 - **Synthesized sound.** Swap `Sfx` (src/engine/audio.ts) for recorded audio; ohmygame can generate it.
 - **Some interiors are still plain rooms.** The hospital, bunker, cells and radio room have furniture but box walls; the guard hut and stair huts are simplest.
-- **Gear is basic shapes.** Helmets, packs and weapons are primitives attached to the skeleton. Real props (a CC0 weapon pack, for example) would look better.
+- **Helmets and packs are basic shapes.** The rifle, radio, lantern and bucket are real models; the soldiers' helmets come with the Mixamo body. A CC0 or CC-BY helmet would let other roles wear one.
 - **No voice acting.** All dialogue is subtitles.
 - **Not yet tested on real phones.** It was tested in a phone-sized touch browser; check performance on a mid-range device before the mobile release.
 - **Simple AI.** Guards walk fixed routes with vision cones; enemies fight from fixed cover. There is no pathfinding.
 
+## Rebuilding the assets
+
+The generated files are committed, so you only need this to change them. Each script takes the folder you downloaded into:
+
+| Script | Input | Output |
+| --- | --- | --- |
+| `build-env.mjs` | Quaternius MegaKit + packs | `public/models/environment.glb` |
+| `build-models.mjs` | Quaternius characters + animations | `characters.glb`, `animations.glb` (fallback cast) |
+| `build-mixamo.mjs` | Mixamo GLBs (converted with `/fbx-convert.html` in `npm run dev`) | `people.glb`, `moves.glb` |
+| `build-gear.mjs` | Sketchfab + Poly Haven folders | `gear.glb` (rifle, radio, lantern, bucket) |
+| `build-photoprops.mjs` | Poly Haven glTF downloads | `photoprops.glb` (barrel, stumps, rocks, log, porch furniture) |
+| `build-surfaces.mjs` | Poly Haven texture sets | `public/textures/*.webp` + `surfaces.json` |
+| `build-skies.mjs` | Poly Haven 2K HDRIs | `public/textures/sky/*.webp` + `skies.json` |
+
+Mixamo downloads are FBX; open `/fbx-convert.html` in the dev server, drop the files in, and it saves GLBs with the `mixamorig:` bone prefixes removed. `/charview.html?files=a.glb` previews them. If any generated file is missing, the game falls back to the Quaternius cast, plain surfaces and the painted sky.
+
 ## Credits
 
-All 3D models are by [Quaternius](https://quaternius.com), released under CC0 (public domain):
-
-- Characters and animations: *Universal Base Characters*, *Universal Animation Library*
-- Houses and village props: *Medieval Village MegaKit*, *Medieval Village Pack*
-- Trees, rocks and plants: *Ultimate Nature Pack*
-- Camp gear: *Survival Pack*; furniture: *Ultimate House Interior Pack*
+- **Characters and animations:** [Mixamo](https://www.mixamo.com) (Adobe), used under Mixamo's royalty-free terms. Fallback cast: Quaternius *Universal Base Characters* and *Universal Animation Library* (CC0).
+- **Houses, village props, trees and furniture:** [Quaternius](https://quaternius.com) (CC0): *Medieval Village MegaKit*, *Medieval Village Pack*, *Ultimate Nature Pack*, *Survival Pack*, *Ultimate House Interior Pack*.
+- **Surfaces, skies and scanned props:** [Poly Haven](https://polyhaven.com) (CC0): textures, the HDRIs *Kloppenheim 07*, *Bryanston Park Sunrise* and *Rogland Overcast*, and the barrel, stump, moss rocks, dead trunk, table, rocking chair, crate, bucket and lantern models.
+- **"Lee Enfield Rifle (Game-Ready)"** by [Talamander](https://sketchfab.com/toxcrewproductions), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), simplified and re-textured at a smaller size.
+- **"radio"** by [photon (that one larry)](https://sketchfab.com/Professor_E12), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), resized.
 
 ## Working on it with ohmygame
 

@@ -17,7 +17,10 @@ import { Visor } from "./visor";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GRADES, PostFX } from "../render/post";
 import { loadCharacterLibrary } from "./models";
+import { loadPeopleLibrary } from "./people";
 import { loadPropLibrary } from "../world/props";
+import { loadPhotoSurfaces } from "../render/photo";
+import { loadSkyPhotos } from "../render/sky";
 
 /** Longest frame step we simulate, so a hitch never teleports anyone through walls. */
 const MAX_STEP = 1 / 20;
@@ -54,7 +57,7 @@ class Scope {
  * the chapter runner. Implements the `Director` API that story scripts use.
  */
 /** Tone-mapping exposure at brightness 1 (Settings → Brightness scales it). */
-const BASE_EXPOSURE = 1.25;
+const BASE_EXPOSURE = 1.7;
 
 export class Engine implements Director {
   readonly state: GameState;
@@ -186,12 +189,18 @@ export class Engine implements Director {
     this.showTitle();
     // Character models load in the background; chapters wait for them.
     this.modelsReady = Promise.all([
-      loadCharacterLibrary()
+      // Realistic cast first; the stylised Quaternius bodies only if it's missing.
+      loadPeopleLibrary()
+        .then((real): Promise<unknown> => (real ? Promise.resolve(real) : loadCharacterLibrary()))
         .then((lib) => {
           if (lib) this.player.rebuild();
         })
         .catch((e) => console.warn("[models] using placeholder bodies:", e)),
       loadPropLibrary().catch((e) => console.warn("[props] using box worlds:", e)),
+      loadPhotoSurfaces(Math.min(8, this.renderer.capabilities.getMaxAnisotropy())).catch((e) =>
+        console.warn("[textures] using procedural surfaces:", e),
+      ),
+      loadSkyPhotos().catch((e) => console.warn("[sky] using painted skies:", e)),
     ]).then(() => undefined);
     this.renderer.setAnimationLoop(() => this.frame());
   }

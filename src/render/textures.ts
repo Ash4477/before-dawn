@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { photoSet } from "./photo";
 
 /**
  * Surface textures generated in code: a greyscale detail map (multiplied by
@@ -291,6 +292,8 @@ export function surface(
 ): THREE.MeshStandardMaterial {
   const key = `${kind}|${color}|${opts.wet ?? false}|${opts.metalness ?? 0}|${opts.normal ?? 1}`;
   let m = materialCache.get(key);
+  if (!m) m = photoSurface(kind, color, opts) ?? undefined;
+  if (m) materialCache.set(key, m);
   if (!m) {
     const maps = surfaceMaps(kind, opts.wet);
     const lift = 1.3; // the detail map is stored darkened by 1/1.3
@@ -306,4 +309,116 @@ export function surface(
     materialCache.set(key, m);
   }
   return m;
+}
+
+// ---------- Photo-scanned surfaces ----------
+
+/** Which photo set stands in for each kind (kinds without one stay procedural). */
+const PHOTO: Partial<Record<SurfaceKind, string>> = {
+  dirt: "dirt",
+  gravel: "gravel",
+  grass: "grass",
+  cobbles: "cobbles",
+  plaster: "plaster",
+  stone: "stone",
+  brick: "brick",
+  wood: "wood",
+  concrete: "concrete",
+  bunker: "concrete",
+  metal: "metal",
+  roof: "roof",
+};
+
+/**
+ * The colour each kind was designed around. A caller's colour is applied
+ * relative to it, so "dark plaster" or "olive paint" still shift the photo
+ * texture the way they used to shift the procedural one.
+ */
+const REFERENCE: Partial<Record<SurfaceKind, number>> = {
+  dirt: 0x4a4234,
+  gravel: 0x57534b,
+  grass: 0x343f2c,
+  cobbles: 0x5c5850,
+  plaster: 0xa49882,
+  stone: 0x7d776c,
+  brick: 0x7a4a38,
+  wood: 0x6a5238,
+  concrete: 0x807e77,
+  bunker: 0x807e77,
+  metal: 0x4a4c4e,
+  roof: 0x6e3c2d,
+};
+
+/** Overall brightness per kind: photo albedo is truer (brighter) than the old palette. */
+const GAIN: Partial<Record<SurfaceKind, number>> = { plaster: 0.8, concrete: 0.85, bunker: 0.7, grass: 0.85, cobbles: 0.9 };
+
+/** Ground kinds get large-scale colour variation so the tiling doesn't show. */
+const GROUND = new Set<SurfaceKind>(["dirt", "gravel", "grass", "cobbles"]);
+
+function photoSurface(
+  kind: SurfaceKind,
+  color: number,
+  opts: { wet?: boolean; metalness?: number; normal?: number },
+): THREE.MeshStandardMaterial | null {
+  const name = PHOTO[kind];
+  const set = name ? photoSet(name) : undefined;
+  if (!set) return null;
+  const ref = new THREE.Color(REFERENCE[kind] ?? 0x808080);
+  const c = new THREE.Color(color);
+  const tint = new THREE.Color(
+    THREE.MathUtils.clamp(c.r / Math.max(ref.r, 1e-3), 0.3, 1.8),
+    THREE.MathUtils.clamp(c.g / Math.max(ref.g, 1e-3), 0.3, 1.8),
+    THREE.MathUtils.clamp(c.b / Math.max(ref.b, 1e-3), 0.3, 1.8),
+  ).multiplyScalar(GAIN[kind] ?? 1);
+  const metal = opts.metalness ?? 0;
+  const m = new THREE.MeshStandardMaterial({
+    color: tint,
+    map: set.map,
+    normalMap: set.normalMap,
+    normalScale: new THREE.Vector2(opts.normal ?? 1, opts.normal ?? 1),
+    roughnessMap: set.orm,
+    roughness: 1,
+    aoMap: set.orm,
+    aoMapIntensity: 0.8,
+    metalnessMap: metal > 0 ? set.orm : null,
+    metalness: metal,
+  });
+  if (opts.wet) {
+    // Rain-soaked: darker and much glossier, so lamps streak across it.
+    m.color.multiplyScalar(0.72);
+    m.roughness = 0.5;
+  }
+  if (GROUND.has(kind)) breakUpTiling(m);
+  return m;
+}
+
+/** Multiplies the albedo by slow world-space noise: patches of darker and lighter ground. */
+function breakUpTiling(m: THREE.MeshStandardMaterial): void {
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("void main() {", "varying vec3 vGroundPos;\nvoid main() {")
+      .replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\n  vGroundPos = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "void main() {",
+        `varying vec3 vGroundPos;
+        float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float gNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(gHash(i), gHash(i + vec2(1, 0)), u.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), u.x), u.y);
+        }
+        void main() {`,
+      )
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        float gv = gNoise(vGroundPos.xz * 0.07) * 0.6 + gNoise(vGroundPos.xz * 0.23 + 4.1) * 0.4;
+        diffuseColor.rgb *= mix(0.72, 1.18, gv);`,
+      );
+  };
+  m.customProgramCacheKey = () => "ground-variation";
 }

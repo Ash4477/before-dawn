@@ -3,6 +3,7 @@ import { flatMaterial } from "../core/humanoid";
 import { boxFromCenter, type Box } from "../engine/collision";
 import { Sky, SKIES } from "../render/sky";
 import { surface } from "../render/textures";
+import { photoSet } from "../render/photo";
 import { Atmosphere, type Glow } from "../render/atmosphere";
 import { Emitter, Splashes, type EmitterOptions } from "../render/particles";
 import { buildHouse, type HouseOptions } from "./houses";
@@ -84,17 +85,19 @@ export const M = {
   gravelWet: () => surface("gravel", 0x57534b, { wet: true }),
   grass: () => surface("grass", 0x343f2c),
   grassWet: () => surface("grass", 0x2e3828),
-  road: () => kitSurface("MI_Brick", 0xb0aaa0) ?? surface("cobbles", 0x5c5850),
-  roadWet: () => kitSurface("MI_Brick", 0xb0aaa0, { wet: true }) ?? surface("cobbles", 0x5c5850, { wet: true }),
+  road: () => (photoSet("cobbles") ? null : kitSurface("MI_Brick", 0xb0aaa0)) ?? surface("cobbles", 0x5c5850),
+  roadWet: () =>
+    (photoSet("cobbles") ? null : kitSurface("MI_Brick", 0xb0aaa0, { wet: true })) ?? surface("cobbles", 0x5c5850, { wet: true }),
   asphalt: () => surface("asphalt", 0x3c3b38),
   asphaltWet: () => surface("asphalt", 0x3c3b38, { wet: true }),
-  plaster: () => kitSurface("MI_Plaster", 0xe0d8c8) ?? surface("plaster", 0xa49882),
-  plasterDark: () => kitSurface("MI_Plaster", 0x8a8478) ?? surface("plaster", 0x6e665a),
-  stone: () => kitSurface("MI_UnevenBrick", 0xc8c4bc) ?? surface("stone", 0x7d776c),
-  brick: () => kitSurface("MI_RedBrick", 0xc0b0a8) ?? surface("brick", 0x7a4a38),
+  // Photo-scanned surfaces first, then the MegaKit's, then procedural.
+  plaster: () => (photoSet("plaster") ? null : kitSurface("MI_Plaster", 0xe0d8c8)) ?? surface("plaster", 0xa49882),
+  plasterDark: () => (photoSet("plaster") ? null : kitSurface("MI_Plaster", 0x8a8478)) ?? surface("plaster", 0x6e665a),
+  stone: () => (photoSet("stone") ? null : kitSurface("MI_UnevenBrick", 0xc8c4bc)) ?? surface("stone", 0x7d776c),
+  brick: () => (photoSet("brick") ? null : kitSurface("MI_RedBrick", 0xc0b0a8)) ?? surface("brick", 0x7a4a38),
   wood: () => surface("wood", 0x6a5238),
   woodDark: () => surface("wood", 0x45372a),
-  roof: () => kitSurface("MI_RoundTiles") ?? surface("roof", 0x6e3c2d),
+  roof: () => (photoSet("roof") ? null : kitSurface("MI_RoundTiles")) ?? surface("roof", 0x6e3c2d),
   roofDark: () => surface("roof", 0x3c3734),
   metal: () => surface("metal", 0x5c5e60, { metalness: 0.45 }),
   metalDark: () => surface("metal", 0x36393c, { metalness: 0.45 }),

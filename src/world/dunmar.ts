@@ -158,6 +158,12 @@ function dressVillage(kit: Kit): void {
   small("sacks", 4.8, -13.8, -0.4);
   small("barrel", 7.2, -19.8);
   small("barrel", -7.6, -19.6, 0.7);
+  // A porch corner someone left in a hurry: rocking chair, side table, lantern, bucket.
+  small("rocking_chair", -4.5, 22.6, Math.PI / 2 + 0.35);
+  small("table_small", -4.7, 23.7, Math.PI / 2);
+  kit.place("lantern_prop", -4.75, 23.6, { y: 0.53, rotY: 0.4 });
+  small("bucket_prop", 4.6, 26.0, 0.8);
+  small("crate_small", 15.2, 4.0, 0.3);
   kit.place("bench", -2.2, 3.2, { rotY: 0 });
   kit.place("bench", 2.4, -3.1, { rotY: Math.PI });
 

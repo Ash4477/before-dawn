@@ -93,6 +93,9 @@ export function buildArchive(scene: THREE.Scene, opts: WorldOptions): World {
     kit.place("shelf", ox + 10.5, 0.2, { rotY: -Math.PI / 2, collide: "auto" });
     kit.place("barrel", ox + 4.0, -3.3, { collide: "auto" });
     kit.place("barrel", ox + 4.9, -3.4, { rotY: 1, collide: "auto" });
+    kit.place("crate_small", ox + 9.9, -0.9, { rotY: Math.PI / 2, collide: "auto" });
+    kit.place("crate_small", ox + 9.9, -0.9, { y: 0.35, rotY: Math.PI / 2 + 0.1 });
+    kit.place("bucket_prop", ox + 3.9, -2.2, { collide: "auto" });
   }
   // Records room (east, behind the keypad door).
   kit.room(ox + 9, -17, 12, 10, H, M.bunker(), { w: [{ at: 8, width: 1.4 }] });

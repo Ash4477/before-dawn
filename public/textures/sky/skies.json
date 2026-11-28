@@ -1,0 +1,53 @@
+{
+ "low": -12,
+ "skies": {
+  "night": {
+   "source": "kloppenheim_07",
+   "sun": [
+    97,
+    1.1
+   ],
+   "high": [
+    215.9,
+    38.1
+   ],
+   "level": [
+    0.2922,
+    0.3163,
+    0.3531
+   ]
+  },
+  "sunrise": {
+   "source": "bryanston_park_sunrise",
+   "sun": [
+    210.2,
+    13.7
+   ],
+   "high": [
+    210.2,
+    13.7
+   ],
+   "level": [
+    0.455,
+    0.4148,
+    0.516
+   ]
+  },
+  "overcast": {
+   "source": "rogland_overcast",
+   "sun": [
+    282,
+    25
+   ],
+   "high": [
+    281.6,
+    25.5
+   ],
+   "level": [
+    0.1681,
+    0.2403,
+    0.3853
+   ]
+  }
+ }
+}

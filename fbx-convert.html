@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Before Dawn · FBX to GLB</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; background: #1d2026; color: #e8e4da; padding: 24px; }
+      pre { background: #0006; padding: 12px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>FBX to GLB (dev tool)</h1>
+    <p>Characters: pick Mixamo "With Skin" FBX files; each becomes its own GLB.<br />Animations: pick Mixamo "Without Skin" FBX files; they become one animations GLB.</p>
+    <p>Characters <input id="chars" type="file" multiple accept=".fbx" /></p>
+    <p>Animations <input id="anims" type="file" multiple accept=".fbx" /></p>
+    <pre id="log"></pre>
+    <script type="module" src="/src/dev/fbx-convert.ts"></script>
+  </body>
+</html>

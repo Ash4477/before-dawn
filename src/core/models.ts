@@ -3,6 +3,7 @@ import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { buildHumanoid, flatMaterial, type AnimInput, type HumanoidSpec, type Rig } from "./humanoid";
+import { createPerson, peopleLibrary } from "./people";
 
 /**
  * Rigged, animated characters from glTF (Quaternius Universal Base
@@ -275,6 +276,9 @@ const TURN = Math.PI;
 
 /** Builds a rigged model body for a role, or the box placeholder when no models are loaded. */
 export function createBody(spec: HumanoidSpec): Rig {
+  // The realistic Mixamo cast wins when it's there.
+  const real = peopleLibrary();
+  if (real) return createPerson(spec, real);
   const lib = library;
   if (!lib) return buildHumanoid(spec);
   const female = /lena|woman|female/i.test(spec.name ?? "") || spec.prop === "bucket";

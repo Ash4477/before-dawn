@@ -1,0 +1,46 @@
+{
+  "dirt": {
+    "set": "brown_mud_03",
+    "size": 1.25
+  },
+  "gravel": {
+    "set": "gravel",
+    "size": 2.02
+  },
+  "grass": {
+    "set": "grass_ground",
+    "size": 2.51
+  },
+  "cobbles": {
+    "set": "square_cobblestone",
+    "size": 2.01
+  },
+  "plaster": {
+    "set": "plaster_stone_wall_01",
+    "size": 2.3
+  },
+  "stone": {
+    "set": "rock_wall_04",
+    "size": 2.3
+  },
+  "brick": {
+    "set": "brick_wall_006",
+    "size": 3.08
+  },
+  "wood": {
+    "set": "wooden_planks",
+    "size": 2.04
+  },
+  "concrete": {
+    "set": "concrete_floor_02",
+    "size": 2.01
+  },
+  "metal": {
+    "set": "metal_plate_02",
+    "size": 2
+  },
+  "roof": {
+    "set": "clay_roof_tiles",
+    "size": 4.04
+  }
+}

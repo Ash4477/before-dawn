@@ -161,8 +161,12 @@ export class Menu {
         <p class="menu-credits">A short story game about propaganda, obedience and repair.<br><br>
         Design, story and direction: the Before Dawn team<br>
         Built with Three.js and TypeScript<br>
-        3D models by Quaternius (CC0): Universal Base Characters, Universal Animation Library,
-        Medieval Village MegaKit, Medieval Village, Ultimate Nature, Survival and Ultimate House Interior packs<br>
+        Characters and animations: Mixamo (Adobe)<br>
+        Houses, village and nature models: Quaternius (CC0), Medieval Village MegaKit, Medieval Village,
+        Ultimate Nature, Survival and Ultimate House Interior packs<br>
+        Surfaces, skies and scanned props: Poly Haven (CC0)<br>
+        "Lee Enfield Rifle (Game-Ready)" by Talamander, CC BY 4.0<br>
+        "radio" by photon (that one larry), CC BY 4.0<br>
         Sound is synthesized in code.<br><br>
         The Concord, Vessa and everyone in them are fictional.</p>
         <button type="button" data-act="back-title" class="menu-back">Back</button>

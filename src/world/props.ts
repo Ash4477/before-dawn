@@ -37,20 +37,23 @@ export function propLibrary(): PropLibrary | null {
 }
 
 const URL = `${import.meta.env.BASE_URL}models/environment.glb`;
+/** Photo-scanned props (scripts/build-photoprops.mjs); a name here replaces the same model in environment.glb. */
+const PHOTO_URL = `${import.meta.env.BASE_URL}models/photoprops.glb`;
 
 /** Loads the environment models if they exist; resolves with null otherwise (box worlds). */
 export async function loadPropLibrary(): Promise<PropLibrary | null> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await new Promise<{ scene: THREE.Group } | null>((resolve) => loader.load(URL, resolve, undefined, () => resolve(null)));
+  const load = (url: string) => new Promise<{ scene: THREE.Group } | null>((resolve) => loader.load(url, resolve, undefined, () => resolve(null)));
+  const [gltf, photo] = await Promise.all([load(URL), load(PHOTO_URL)]);
   if (!gltf) return null;
 
   const models = new Map<string, PropModel>();
   const materials = new Map<string, THREE.MeshStandardMaterial>();
-  const root = gltf.scene;
-  root.updateMatrixWorld(true);
   const inverse = new THREE.Matrix4();
-  for (const node of root.children) {
+  const roots = [gltf.scene, ...(photo ? [photo.scene] : [])];
+  for (const root of roots) root.updateMatrixWorld(true);
+  for (const node of roots.flatMap((r) => [...r.children])) {
     // Parts are expressed relative to the model's parent, so the model's own scale is kept.
     inverse.copy(node.parent!.matrixWorld).invert();
     const parts: PropPart[] = [];
@@ -91,6 +94,12 @@ function tune(m: THREE.MeshStandardMaterial): void {
   tuned.add(m);
   // Pack models carry their (already muted) colours in the vertices.
   if (m.vertexColors) return;
+  if (m.name.startsWith("PH_")) {
+    // Photo-scanned props: already realistic; just keep them from glowing under the night grade.
+    if (m.map) m.map.anisotropy = 4;
+    m.color.multiplyScalar(0.85);
+    return;
+  }
   if (m.map) {
     // Textured MegaKit surfaces: a little darker and dustier for a village at war.
     m.map.anisotropy = 4;
