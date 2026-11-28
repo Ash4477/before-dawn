@@ -363,6 +363,7 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
   const mon: MonsterUniforms = { amount: { value: 0 }, time: { value: Math.random() * 100 } };
   let monsterTarget = 0;
   let monsterSnap = false;
+  let bodyAmount = 0;
   let twitch = 0;
 
   // Clothes and skin.
@@ -573,6 +574,20 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
     headBone.attach(eyes);
     eyes.visible = false;
   }
+  // Rotations layered on top of the animation (monster hunch, recoil). The mixer only rewrites a
+  // bone when its animated value changes, so a held pose would keep stacking them: each frame
+  // starts by undoing the last frame's layer.
+  const layered = new Map<THREE.Object3D, THREE.Quaternion>();
+  const layer = (b: THREE.Object3D | null, axis: THREE.Vector3, angle: number) => {
+    if (!b || !angle) return;
+    if (!layered.has(b)) layered.set(b, b.quaternion.clone());
+    b.quaternion.multiply(_q.setFromAxisAngle(axis, angle));
+  };
+  const unlayer = () => {
+    for (const [b, q] of layered) b.quaternion.copy(q);
+    layered.clear();
+  };
+
   const deform = {
     spine: bone(model, "Spine1"),
     chestB: bone(model, "Spine2"),
@@ -585,15 +600,12 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
   /** Bends and stretches the body into Vigil's monster, by `k` (after the animation has posed it). */
   const monsterPose = (k: number, dt: number) => {
     mon.time.value += dt;
-    eyes.visible = k > 0.45;
-    const bend = (b: THREE.Object3D | null, a: number) => {
-      if (b && a) b.quaternion.multiply(_q.setFromAxisAngle(_x, a));
-    };
+    const bend = (b: THREE.Object3D | null, a: number) => layer(b, _x, a);
     bend(deform.spine, 0.3 * k);
     bend(deform.chestB, 0.22 * k);
     bend(deform.neck, 0.4 * k);
     bend(deform.head, -0.55 * k + (twitch > 0 ? (Math.random() - 0.5) * 0.6 * k : 0));
-    for (const b of deform.shoulders) b.quaternion.multiply(_q.setFromAxisAngle(_z, (b.name.startsWith("Left") ? -0.25 : 0.25) * k));
+    for (const b of deform.shoulders) layer(b, _z, (b.name.startsWith("Left") ? -0.25 : 0.25) * k);
     for (const b of deform.arms) b.scale.set(1, 1 + 0.28 * k, 1);
     for (const b of deform.hands) b.scale.setScalar(1 + 0.6 * k);
     deform.head?.scale.setScalar(1 - 0.1 * k);
@@ -655,18 +667,22 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
           current.timeScale = base ? THREE.MathUtils.clamp(a.speed / base, 0.6, 1.6) : 1;
         }
       }
+      unlayer();
       mixer.update(dt);
       // Vigil's monster: eases in and out, unless the visor is glitching (then it jumps).
+      // The skin flips at once when the visor glitches; the body eases, so a stuttering
+      // filter reads as a glitch on the glass, not a person jerking about.
       mon.amount.value = monsterSnap ? monsterTarget : THREE.MathUtils.damp(mon.amount.value, monsterTarget, 6, dt);
-      if (mon.amount.value > 0.001 || deform.head?.scale.x !== 1) {
+      bodyAmount = THREE.MathUtils.damp(bodyAmount, monsterTarget, monsterSnap ? 2.5 : 6, dt);
+      if (bodyAmount > 0.001 || mon.amount.value > 0.001 || deform.head?.scale.x !== 1) {
         // Monsters move in fits: now and then a twitch of the head.
-        twitch = twitch > 0 ? twitch - dt : Math.random() < dt * 0.6 * mon.amount.value ? 0.12 : 0;
-        monsterPose(mon.amount.value, dt);
+        twitch = twitch > 0 ? twitch - dt : Math.random() < dt * 0.6 * bodyAmount ? 0.12 : 0;
+        monsterPose(bodyAmount, dt);
+        eyes.visible = mon.amount.value > 0.45;
       }
       // Recoil: the chest snaps back and settles over about a fifth of a second.
       if (kick > 0.001 && chest) {
-        _q.setFromAxisAngle(_x, -0.09 * kick);
-        chest.quaternion.multiply(_q);
+        layer(chest, _x, -0.09 * kick);
         kick *= Math.exp(-dt * 16);
       }
 

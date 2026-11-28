@@ -27,6 +27,25 @@ function enemies(d: Director, names: string[]): Actor[] {
   });
 }
 
+/**
+ * A fight ends when every foe is down, or when Aren pushes past them: whoever
+ * is still hiding falls back and leaves, so a missed enemy behind a crate
+ * can't strand the player.
+ */
+async function fightUntil(d: Director, foes: Actor[], pushedPast: (p: { x: number; z: number }) => boolean): Promise<void> {
+  await d.until(() => foes.every((f) => f.down) || pushedPast(d.player.position));
+  const left = foes.filter((f) => !f.down);
+  d.combat(false);
+  if (!left.length) return;
+  for (const f of left) {
+    f.idle();
+    f.crouching = false;
+    const away = f.position.x < 0 ? -30 : 30;
+    void f.moveTo(f.position.x + away, f.position.z - 12, 5).then(() => d.remove(f));
+  }
+  await d.say("Theo", "They're running! Let them go.");
+}
+
 export const act1: ChapterDef = {
   id: "act1",
   build: (scene, opts) => buildRailYard(scene, opts, "night"),
@@ -70,8 +89,7 @@ export const act1: ChapterDef = {
           touch ? "Clear the yard: AIM, then FIRE when they stand up" : "Clear the yard: hold right-click to aim, left-click to fire",
           null,
         );
-        await d.until(() => foes.every((f) => f.down));
-        d.combat(false);
+        await fightUntil(d, foes, (p) => p.z < 2);
         await d.vigil("Hostiles neutralized. Good work, Sergeant.");
         await d.say("Theo", "That's how it's done. Wagons next.");
       },
@@ -108,8 +126,7 @@ export const act1: ChapterDef = {
         d.objective("Push through the wagons toward the shed", d.point("shedApproach"));
         await d.vigil("Contact. Three more.");
         await d.vessan("Farmer", "Burn their trucks! Leave none of them breathing!", RAW.wagons, { seconds: 2.6 });
-        await d.until(() => foes.every((f) => f.down));
-        d.combat(false);
+        await fightUntil(d, foes, (p) => p.z < -21 || Math.hypot(p.x - 5, p.z + 24) < 6);
         await d.say("Theo", "Clear! That's the lot of them, I think.");
       },
     },

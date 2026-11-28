@@ -36,7 +36,7 @@ export interface PatrolPoint {
 export type Behavior =
   | { kind: "idle" }
   | { kind: "patrol"; points: PatrolPoint[]; index: number; waiting: number }
-  | { kind: "follow"; target: () => THREE.Vector3; distance: number }
+  | { kind: "follow"; target: () => THREE.Vector3; distance: number; facing?: () => number }
   | { kind: "combat"; phase: "hide" | "peek"; timer: number; shotTimer: number };
 
 export interface ActorContext {
@@ -210,8 +210,9 @@ export class Actor {
     this.behavior = { kind: "patrol", points, index: 0, waiting: points[0]?.wait ?? 0 };
   }
 
-  follow(target: () => THREE.Vector3, distance = 2.2): void {
-    this.behavior = { kind: "follow", target, distance };
+  /** Keeps near a moving point. `facing` gives the direction to look while standing there. */
+  follow(target: () => THREE.Vector3, distance = 2.2, facing?: () => number): void {
+    this.behavior = { kind: "follow", target, distance, facing };
   }
 
   /** Fights from where it stands: crouch behind cover, stand to shoot. */
@@ -349,7 +350,11 @@ export class Actor {
       } else if (dist < b.distance && this.goal) {
         this.stop();
       }
-      if (!this.goal) this.face(t.x, t.z);
+      // Standing at the spot: look the way the group is going (not at the ground underfoot).
+      if (!this.goal) {
+        if (b.facing) this.faceYawNow(b.facing());
+        else if (dist > 0.6) this.face(t.x, t.z);
+      }
       this.crouching = ctx.playerCrouching;
     } else if (b.kind === "combat" && ctx.combatActive) {
       this.face(ctx.playerPos.x, ctx.playerPos.z);

@@ -131,16 +131,32 @@ export function at(look: Look, p: Point | { x: number; z: number }, extra: Parti
 /** Where a companion walks, relative to Aren: to the left and a step ahead, at the edge of the view. */
 const BESIDE = { x: -1.25, z: -0.9 };
 
-/** Makes a companion walk beside the player, where a first-person view still catches them. */
+/**
+ * Makes a companion walk beside the player, where a first-person view still
+ * catches them. The spot is set by the way Aren *walks*, not where he looks:
+ * in first person the view turns constantly, and a spot tied to it would send
+ * the companion running in circles every time you glance around.
+ */
 export function walkBeside(d: Director, actor: Actor): void {
   const target = new THREE.Vector3();
-  actor.follow(() => {
-    const p = d.player.position;
-    const yaw = d.player.yaw;
-    const ox = BESIDE.x;
-    const oz = BESIDE.z;
-    return target.set(p.x + Math.cos(yaw) * ox + Math.sin(yaw) * oz, 0, p.z - Math.sin(yaw) * ox + Math.cos(yaw) * oz);
-  }, 0.5);
+  const last = d.player.position.clone();
+  let heading = d.player.yaw;
+  actor.follow(
+    () => {
+      const p = d.player.position;
+      const dx = p.x - last.x;
+      const dz = p.z - last.z;
+      if (Math.hypot(dx, dz) > 0.6) {
+        heading = Math.atan2(-dx, -dz);
+        last.copy(p);
+      }
+      const c = Math.cos(heading);
+      const s = Math.sin(heading);
+      return target.set(p.x + c * BESIDE.x + s * BESIDE.z, 0, p.z - s * BESIDE.x + c * BESIDE.z);
+    },
+    1.1,
+    () => heading,
+  );
 }
 
 /** Puts a companion straight at their spot beside the player. */
