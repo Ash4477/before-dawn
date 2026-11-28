@@ -4,7 +4,7 @@ import type { Preferences, Settings } from "../game/settings";
 import { escapeHtml } from "./hud";
 
 export const CHAPTER_TITLES: Record<ChapterId, { title: string; sub: string }> = {
-  prologue: { title: "Prologue", sub: "Brother" },
+  prologue: { title: "Prologue", sub: "Boot" },
   act1: { title: "Act 1", sub: "The Believer" },
   act2: { title: "Act 2", sub: "The Crack" },
   act3: { title: "Act 3", sub: "The Truth" },

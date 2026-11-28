@@ -134,6 +134,35 @@ export class Sfx {
     this.noiseBurst({ type: "lowpass", from: 600, to: 80, gain: 0.25, length: 0.3 });
   }
 
+  /** A breath inside a sealed helmet: in, then out. */
+  breath(): void {
+    this.noiseBurst({ type: "bandpass", from: 600, to: 900, gain: 0.07, length: 1.1 });
+    this.noiseBurst({ type: "bandpass", from: 700, to: 380, gain: 0.06, length: 1.4, delay: 1.25 });
+  }
+
+  /** The helmet sealing: a clunk of the latch and a hiss of air. */
+  seal(): void {
+    this.tone(140, 0.2, { gain: 0.22, slideTo: 70 });
+    this.noiseBurst({ type: "highpass", from: 3000, to: 5200, gain: 0.12, length: 0.9, delay: 0.08 });
+  }
+
+  /** The visor powering up: a rising hum. */
+  powerUp(): void {
+    this.tone(70, 1.6, { type: "sawtooth", gain: 0.04, slideTo: 280 });
+    this.tone(440, 0.5, { gain: 0.03, delay: 1.3, slideTo: 880 });
+  }
+
+  /** One character typed onto the glass. */
+  tick(): void {
+    this.tone(1800 + Math.random() * 400, 0.015, { type: "square", gain: 0.012 });
+  }
+
+  /** A heartbeat (biometrics). */
+  heartbeat(): void {
+    this.tone(60, 0.12, { gain: 0.2, slideTo: 40 });
+    this.tone(55, 0.1, { gain: 0.14, slideTo: 40, delay: 0.18 });
+  }
+
   /** Distant artillery. */
   boom(): void {
     this.noiseBurst({ type: "lowpass", from: 260, to: 40, gain: 0.5, length: 1.6 });

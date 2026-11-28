@@ -47,7 +47,7 @@ Settings: Story or Soldier difficulty, auto-complete quick-time events, large su
 
 | Chapter | Where | What happens |
 | --- | --- | --- |
-| Prologue | Slides | Daniel's funeral, the recruitment poster, Vigil switches on |
+| Prologue — Boot | Inside the helmet | The helmet seals and Vigil switches on for the first time: its start-up log, Aren's biometrics and file, "motivational context" played on the glass (Daniel's funeral, Ostra burning, what the Vessans "are", the poster he enlisted under), then the glass clears and it shows him three Vessans as monsters. Hold Space (or the Skip button) to skip |
 | Act 1 — The Believer | Rail Yard | Cover combat against Vigil's monsters, their "translated" threats, the grain "weapons cache", the shot at the shed |
 | Act 2 — Cut Off | Dunmar village | Stealth past monster patrols, the woman at the well, a Concord shell lands early: Aren wakes inside the "insurgent post" with no uplink, and the monster who comes for him is Lena, a medic. The filter fails; the patients, the boy, the letters. Theo's relay brings the monsters back. **Choice A** (Lena) and **Choice B** (obey / stall / evacuate) |
 | Act 3 — The Truth | Kestrel archive | Get in (Lena's code or a stolen keycard), the referendum, mines and Operation Mirror files, the rewind |
@@ -134,7 +134,7 @@ The list of models and their sizes in metres is at the top of the script.
 
 - **Synthesized sound.** Swap `Sfx` (src/engine/audio.ts) for recorded audio; ohmygame can generate it.
 - **Some interiors are still plain rooms.** The hospital, bunker, cells and radio room have furniture but box walls; the guard hut and stair huts are simplest.
-- **First-person pass in progress** (see docs/DIRECTION.md): the prologue is still slides (a playable helmet boot-up is next), the Concord carbine is a stylised stand-in until a realistic near-future rifle is sourced, and objectives still show after the helmet comes off.
+- **First-person pass in progress** (see docs/DIRECTION.md): Vigil has no voice yet (Piper, a free offline voice generator, is set up for it), the Concord carbine is a stylised stand-in until a realistic near-future rifle is sourced, and objectives still show after the helmet comes off.
 - **Helmets and packs are basic shapes.** The rifle, radio, lantern and bucket are real models; the soldiers' helmets come with the Mixamo body. A CC0 or CC-BY helmet would let other roles wear one.
 - **No voice acting.** All dialogue is subtitles.
 - **Not yet tested on real phones.** It was tested in a phone-sized touch browser; check performance on a mid-range device before the mobile release.
