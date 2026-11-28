@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { Sfx } from "../engine/audio";
-import { ThirdPersonCamera } from "../engine/camera";
+import { FirstPersonCamera } from "../engine/fpcamera";
+import { Viewmodel } from "../engine/viewmodel";
 import { Input } from "../engine/input";
-import { PLAYER_RADIUS, Player } from "../engine/player";
+import { PLAYER_LOOK, PLAYER_RADIUS, Player } from "../engine/player";
+import { createBody } from "./models";
 import type { Ending } from "../game/rules";
 import { browserStore, SaveSystem } from "../game/save";
 import { Preferences } from "../game/settings";
@@ -71,7 +73,13 @@ export class Engine implements Director {
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private cam: ThirdPersonCamera;
+  private cam: FirstPersonCamera;
+  /** Aren's arms and carbine in first person. */
+  private viewmodel = new Viewmodel();
+  private clearance = 5;
+  private uplinkTarget = 1;
+  private uplinkRate = Infinity;
+  private clearanceTick = 0;
   private input: Input;
   private menu: Menu;
   private saves: SaveSystem;
@@ -134,7 +142,10 @@ export class Engine implements Director {
     this.envTarget = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envTarget.texture;
 
-    this.cam = new ThirdPersonCamera(window.innerWidth / window.innerHeight);
+    this.cam = new FirstPersonCamera(window.innerWidth / window.innerHeight);
+    // The camera is in the scene so the viewmodel (its child) renders with the world's lights.
+    this.cam.camera.add(this.viewmodel.root);
+    this.scene.add(this.cam.camera);
     this.applyQuality();
     this.scene.add(this.player.object);
 
@@ -193,7 +204,9 @@ export class Engine implements Director {
       loadPeopleLibrary()
         .then((real): Promise<unknown> => (real ? Promise.resolve(real) : loadCharacterLibrary()))
         .then((lib) => {
-          if (lib) this.player.rebuild();
+          if (!lib) return;
+          this.player.rebuild();
+          this.viewmodel.build(createBody, PLAYER_LOOK);
         })
         .catch((e) => console.warn("[models] using placeholder bodies:", e)),
       loadPropLibrary().catch((e) => console.warn("[props] using box worlds:", e)),
@@ -429,6 +442,7 @@ export class Engine implements Director {
         this.combatOn = false;
         this.cine = null;
         this.lock(false);
+        this.uplink(1);
         def.beforeStep?.(this, s.id);
         void this.hud.fade(0, 0.6);
         try {
@@ -463,7 +477,7 @@ export class Engine implements Director {
     const p = this.point(spawn);
     this.player.teleport(p.x, p.z, p.yaw ?? 0);
     this.player.crouching = false;
-    this.cam.snap(this.player.position, this.player.shoulderHeight, p.yaw ?? 0, this.world.solids);
+    this.cam.snap(this.player.position, this.player.eyeLevel, p.yaw ?? 0);
   }
 
   private async playEnding(ending: Ending): Promise<void> {
@@ -546,6 +560,30 @@ export class Engine implements Director {
     const stage = this.state.visorStage;
     this.sfx.vigil(stage === "fracture" || stage === "broken");
     return this.guard(this.hud.say("VIGIL", text, { vigil: true, glitch: stage === "fracture" }));
+  }
+
+  vessan(speaker: string, threat: string, real: string, opts: { seconds?: number } = {}): Promise<void> {
+    const filtered = this.visor.mode === "visor" && this.state.visorStage !== "broken";
+    const link = this.visor.uplink;
+    if (filtered && link > 0.55) {
+      this.sfx.glitch();
+      return this.guard(this.hud.say(`${speaker} · VIGIL TRANSLATION`, threat, { translated: true, seconds: opts.seconds }));
+    }
+    if (filtered && link > 0.15) {
+      // The translation breaking up: the real words show through the threat.
+      this.sfx.glitch();
+      return this.guard(this.hud.say(`${speaker} · TRANSLATION ERROR`, breakUp(threat, real, link), { translated: true, seconds: opts.seconds }));
+    }
+    return this.guard(this.hud.say(speaker, real, opts));
+  }
+
+  shake(amount: number): void {
+    this.cam.kick(amount);
+  }
+
+  uplink(level: number, seconds = 0): void {
+    this.uplinkTarget = THREE.MathUtils.clamp(level, 0, 1);
+    this.uplinkRate = seconds > 0 ? Math.abs(this.uplinkTarget - this.visor.uplink) / seconds : Infinity;
   }
 
   choice(prompt: string, options: { label: string; detail?: string }[]): Promise<number> {
@@ -671,26 +709,30 @@ export class Engine implements Director {
 
   teleport(p: Point): void {
     this.player.teleport(p.x, p.z, p.yaw ?? this.player.yaw);
-    this.cam.snap(this.player.position, this.player.shoulderHeight, p.yaw ?? this.player.yaw, this.world.solids);
+    this.cam.snap(this.player.position, this.player.eyeLevel, p.yaw ?? this.player.yaw);
   }
 
+  /**
+   * A scripted look. In first person the camera never leaves Aren's eyes: the
+   * view turns toward `lookAt` and controls lock until release(). (`from` was
+   * the old third-person camera position; it's kept for the scripts' sake.)
+   */
   cinematic(from: { x: number; y: number; z: number }, lookAt: { x: number; y: number; z: number }, snap = false): void {
     const pos = new THREE.Vector3(from.x, from.y, from.z);
     const look = new THREE.Vector3(lookAt.x, lookAt.y, lookAt.z);
-    const cur =
-      this.cine?.curLook ?? this.cam.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(5).add(this.cam.camera.position);
-    this.cine = { pos, look, curLook: snap ? look.clone() : cur.clone() };
+    this.cine = { pos, look, curLook: look.clone() };
     if (snap) {
-      this.cam.camera.position.copy(pos);
-      this.cam.camera.lookAt(look);
+      this.cam.update(0, this.player.position, this.player.eyeLevel, false, 0);
+      this.cam.turnToward(look, 10, 10);
     }
   }
 
   release(): void {
     if (!this.cine) return;
     this.cine = null;
-    // Put the follow camera behind the player again.
-    this.cam.snap(this.player.position, this.player.shoulderHeight, this.player.yaw, this.world.solids);
+    // Carry on from wherever the scene left the view.
+    this.player.yaw = this.cam.yaw;
+    this.player.object.rotation.y = this.cam.yaw;
   }
 
   fade(to: 0 | 1, seconds = 0.6): Promise<void> {
@@ -789,6 +831,11 @@ export class Engine implements Director {
   private simulate(dt: number): void {
     this.gameTime += dt;
     this.input.update();
+    if (this.visor.uplink !== this.uplinkTarget) {
+      const step = this.uplinkRate * dt;
+      const d = this.uplinkTarget - this.visor.uplink;
+      this.visor.uplink = Math.abs(d) <= step ? this.uplinkTarget : this.visor.uplink + Math.sign(d) * step;
+    }
     const look = this.input.consumeLook();
     const controls = !this.locked && !this.modalOpen && !this.cine;
     if (controls) this.cam.addLook(look.x, look.y);
@@ -824,19 +871,29 @@ export class Engine implements Director {
     }
 
     if (this.cine) {
-      this.cam.camera.position.lerp(this.cine.pos, 1 - Math.exp(-3 * dt));
-      this.cine.curLook.lerp(this.cine.look, 1 - Math.exp(-3 * dt));
-      this.cam.camera.lookAt(this.cine.curLook);
+      this.cam.turnToward(this.cine.look, dt, 2.6);
+      this.cam.update(dt, this.player.position, this.player.eyeLevel, false, 0);
     } else {
-      this.cam.update(
-        dt,
-        this.player.position,
-        this.player.shoulderHeight,
-        this.input.aiming && this.player.armed && controls,
-        this.player.crouching,
-        this.world.solids,
-      );
+      this.cam.update(dt, this.player.position, this.player.eyeLevel, this.input.aiming && this.player.armed && controls, this.player.speed);
     }
+    // What's in front of the muzzle (a few times a second): walls make the rifle tuck.
+    if (--this.clearanceTick <= 0) {
+      this.clearanceTick = 4;
+      this.raycaster.set(this.cam.camera.position, this.cam.forward);
+      this.raycaster.far = 2;
+      this.clearance = this.raycaster.intersectObjects(this.world.solids, false)[0]?.distance ?? 2;
+    }
+    this.viewmodel.update(dt, {
+      visible: this.player.armed && this.mode === "play",
+      aim: this.cam.aim,
+      yaw: this.cam.yaw,
+      pitch: this.cam.pitch,
+      bobPhase: this.cam.bobPhase,
+      bobAmount: this.cam.bobAmount,
+      clearance: this.clearance,
+      running: this.input.running && this.player.speed > 3.5,
+      crouch: this.player.crouch,
+    });
 
     // Actors.
     const ctx: ActorContext = {
@@ -954,6 +1011,7 @@ export class Engine implements Director {
       return;
     }
     this.sfx.hurt();
+    this.cam.kick(1);
     const story = this.prefs.settings.difficulty === "story";
     this.player.health -= story ? 9 : 14;
     this.hurtCooldown = 4;
@@ -964,11 +1022,13 @@ export class Engine implements Director {
   private fire(actors: Actor[]): void {
     this.sfx.shot();
     this.player.shoot(this.cam.yaw);
+    this.viewmodel.fire();
+    this.cam.kick(0.35);
     const p = this.player.position;
     const yaw = this.player.yaw;
-    const tip = this.player.rig.muzzle;
-    const muzzle = tip
-      ? (this.player.object.updateMatrixWorld(true), tip.getWorldPosition(new THREE.Vector3()))
+    const fromView = this.viewmodel.muzzleWorld(new THREE.Vector3());
+    const muzzle = fromView
+      ? fromView
       : new THREE.Vector3(
           p.x - Math.sin(yaw) * 0.75 + Math.cos(yaw) * 0.12,
           p.y + this.player.shoulderHeight - 0.15,
@@ -1076,4 +1136,22 @@ export class Engine implements Director {
     const t = CHAPTER_TITLES[id];
     return `${t.title} — ${t.sub}`;
   }
+}
+
+/**
+ * A translation breaking up as the uplink fails: word by word, the threat
+ * Vigil wrote gives way to what was really said (more of it the weaker the link).
+ */
+function breakUp(threat: string, real: string, link: number): string {
+  const t = threat.split(" ");
+  const r = real.split(" ");
+  const n = Math.max(t.length, r.length);
+  const out: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const roll = Math.random();
+    if (roll < (link - 0.15) * 1.6) out.push(t[i] ?? "");
+    else if (roll < (link - 0.15) * 1.6 + 0.18) out.push("▒".repeat(2 + Math.floor(Math.random() * 4)));
+    else out.push(r[i] ?? "");
+  }
+  return out.filter(Boolean).join(" ");
 }

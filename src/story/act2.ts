@@ -1,14 +1,18 @@
 import * as THREE from "three";
-import type { Actor } from "../core/actor";
+import type { Actor, ActorSpec } from "../core/actor";
 import type { ChapterDef, Director } from "../core/director";
 import { FLAGS, theoTrustForHospital } from "../game/rules";
 import { buildDunmar } from "../world/dunmar";
 import { at, CAST, placeBeside, walkBeside } from "./cast";
 
 /**
- * Act 2 — The Crack. Sneak through Dunmar to a "weapons depot" that is a
- * field hospital. The first visor flicker, Lena and the child (Choice A),
- * the letters, and Dace's order to burn it (Choice B).
+ * Act 2 — Cut Off. The raid on Dunmar's "insurgent post". Through the visor
+ * the villagers are monsters and Vigil translates their words into threats.
+ * A Concord shell lands early: Aren wakes inside the post, hurt, with no
+ * uplink, and the filter starts failing. The monster that comes for him is
+ * Lena, a medic, and she treats his wound. When Theo's relay brings the
+ * uplink back, the monsters snap back over the faces: Choice A (hide or
+ * report Lena) and Dace's order to burn the place (Choice B).
  */
 
 let theo: Actor | null = null;
@@ -24,7 +28,8 @@ function patients(d: Director): Actor[] {
     { x: -1.6, z: -27.4 },
   ];
   return beds.map((b, i) =>
-    d.spawn(at(i % 3 === 1 ? CAST.man : CAST.patient, { x: b.x - 0.6, z: b.z }, { pose: "lie", yaw: -Math.PI / 2, tag: "civilian" })),
+    // Vigil classes enemy wounded as hostile: monsters in the beds.
+    d.spawn(at(i % 3 === 1 ? CAST.man : CAST.patient, { x: b.x - 0.6, z: b.z }, { pose: "lie", yaw: -Math.PI / 2, tag: "hostile" })),
   );
 }
 
@@ -65,19 +70,53 @@ function fire(d: Director): void {
   tick();
 }
 
-async function lenaScene(d: Director): Promise<void> {
-  const lena = d.spawn(at(CAST.lena, d.point("lenaSpot"), { pose: "kneel", yaw: -Math.PI / 2 }));
+/** Where Aren comes to: propped against the wall by the door, looking down the ward. */
+const WAKE = { x: 4.4, z: -22.1 };
+const WARD = { x: -3, y: 0.8, z: -27 };
+
+function spawnLena(d: Director, where: { x: number; z: number }, extra: Partial<ActorSpec> = {}): Actor {
+  const lena = d.spawn(at(CAST.lena, where, { yaw: -Math.PI / 2, ...extra }));
   lena.labelOverride = "VALID TARGET";
-  d.spawn(at(CAST.child, { x: 5.8, z: -29.8 }, { pose: "lie", yaw: -Math.PI / 2 }));
+  return lena;
+}
+
+/** The monster comes for him: Lena, with a dressing that the visor draws as a knife. */
+async function foundByLena(d: Director): Promise<void> {
+  const lena = spawnLena(d, d.point("lenaSpot"));
   d.lock(true);
-  d.cinematic({ x: 4.0, y: 1.9, z: -24.6 }, { x: 5.6, y: 0.8, z: -28.8 });
+  d.cinematic({ x: WAKE.x, y: 1.1, z: WAKE.z }, { x: lena.position.x, y: 1.2, z: lena.position.z });
+  await d.wait(0.8);
+  await d.vigil("Hostile. Contact range. Sergeant, engage.");
+  await d.say("Aren", "My rifle... where's my rifle—");
+  await lena.moveTo(WAKE.x + 0.1, WAKE.z - 0.9, 1.3);
+  lena.face(WAKE.x, WAKE.z);
+  lena.setPose("kneel");
+  d.cinematic({ x: WAKE.x, y: 1.1, z: WAKE.z }, { x: WAKE.x + 0.1, y: 0.95, z: WAKE.z - 0.9 });
+  await d.vessan("Lena", "Hold still, Concord dog. This won't take long.", "Hold still. You're bleeding. Let me see.");
+  const pushed = await d.qte({ label: "PUSH IT AWAY", mode: "press", seconds: 2.2 });
+  if (pushed) {
+    d.shake(0.5);
+    d.sfx.thud();
+    await d.vessan("Lena", "Fight me and I'll open your throat.", "I'm not going to hurt you! Look. It's a bandage.");
+  }
+  // The visor can't hold the picture together this close, with no signal.
+  d.reveal(lena, 2.4);
+  d.uplink(0.08, 2);
   await d.wait(0.6);
-  d.reveal(lena, 1.5);
-  await d.say("Lena", "Please. He's eight. It's a fever, that's all. He can't be moved.");
-  await d.say("Theo", "Sarge? You find anything back there?");
-  await d.vigil("Hostile medic. Report and detain.");
-  const pick = await d.choice("A medic is hiding a sick child. Theo is waiting for your answer.", [
-    { label: "Hide her", detail: "Tell Theo the room is empty" },
+  await d.vessan("Lena", "Be grateful you're still breathing, pig.", "There. It went clean through. You were lucky.");
+  await d.say("Aren", "...Why?");
+  await d.vessan("Lena", "Your kind deserve to bleed.", "Because you were bleeding on my floor. Stay down. Your people are shelling the street.");
+  d.state.atLeastDoubt(34);
+  lena.setPose("stand");
+  void lena.moveTo(d.point("lenaSpot").x, d.point("lenaSpot").z, 1.4).then(() => lena.setPose("kneel"));
+  d.release();
+  d.lock(false);
+}
+
+/** Choice A, once Theo's relay has put the monsters back: hide her, or report her. */
+async function lenaChoice(d: Director, lena: Actor): Promise<void> {
+  const pick = await d.choice("The medic who dragged you in from the shelling stitched you up. Theo is calling, and Vigil wants her logged.", [
+    { label: "Hide her", detail: "Tell Theo the back room is empty" },
     { label: "Report her", detail: "Call it in. Vigil approves." },
   ]);
   if (pick === 0) {
@@ -85,7 +124,7 @@ async function lenaScene(d: Director): Promise<void> {
     d.state.setTrust("lena", "high");
     d.state.addDoubt(6);
     await d.say("Aren", "Clear! Just supplies back here.");
-    await d.say("Lena", "Thank you. I'm Lena. I won't forget this.");
+    await d.say("Lena", "I'm Lena. I won't forget this.");
   } else {
     d.state.setFlag(FLAGS.lenaReported);
     d.state.setTrust("lena", "low");
@@ -94,11 +133,9 @@ async function lenaScene(d: Director): Promise<void> {
     await d.vigil("Good. Detainee logged.");
     lena.setPose("stand");
     lena.labelOverride = "DETAINED";
-    await d.say("Lena", "You know what this place is. You know.");
+    await d.vessan("Lena", "You'll pay for this, Concord.", "I stopped your bleeding. You know what this place is. You know.");
     void lena.moveTo(0, -20.5, 1.6).then(() => d.remove(lena));
   }
-  d.release();
-  d.lock(false);
 }
 
 async function letters(d: Director): Promise<void> {
@@ -126,12 +163,17 @@ export const act2: ChapterDef = {
     theo = d.spawnKeep(at(CAST.theo, d.point("theoStart")));
     walkBeside(d, theo);
   },
-  beforeStep(d) {
-    if (theo) {
-      placeBeside(d, theo);
-      walkBeside(d, theo);
-    }
+  beforeStep(d, step) {
     d.armed(false);
+    if (!theo) return;
+    if (step === "cutoff" || step === "hospital" || step === "relay") {
+      // Cut off: Theo is out in the street somewhere, until his relay finds Aren.
+      theo.idle();
+      theo.teleport(-20, 30);
+      return;
+    }
+    placeBeside(d, theo);
+    walkBeside(d, theo);
   },
   steps: [
     {
@@ -213,43 +255,99 @@ export const act2: ChapterDef = {
         );
         g5.faceYawNow(Math.PI * 0.75);
         d.stealth(true);
-        d.objective("Get inside the depot at the north end", d.point("hospitalDoor"));
-        await d.reach({ x: 0, z: -21.5 }, 1.6);
+        d.objective("Get to the insurgent post at the north end", d.point("hospitalDoor"));
+        await d.reach({ x: 0, z: -17.5 }, 2.2);
         d.stealth(false);
+      },
+    },
+    {
+      id: "shell",
+      spawn: "squareEdge",
+      async run(d) {
+        // Straight to the door of the post (a restart lands here too).
+        d.teleport({ x: 0, z: -17, yaw: 0 });
+        d.lock(true);
+        d.cinematic({ x: 0, y: 1.6, z: -17 }, { x: 0, y: 2.2, z: -24 });
+        await d.say("Theo", "That's it. That's the post. Sarge, wait for the—", { seconds: 1.6 });
+        await d.vigil("Incoming. Inc—", );
+        // A Concord shell, early. White, then nothing.
+        d.sfx.boom();
+        d.shake(1.4);
+        d.hud.setFadeColor("#fff");
+        await d.fade(1, 0.08);
+        d.hud.setFadeColor("#000");
+        await d.fade(1, 0.2);
+        d.uplink(0.1, 0);
+        d.armed(false);
+        await d.wait(1.2);
+        await d.say("Theo", "Sarge? SARGE! Kol, come in— ...shhhk—", { radio: true });
+        await d.vigil("Vital signs... irregular. Uplink... lost. Reconnecting—");
+        await d.wait(0.6);
+        d.release();
+        d.lock(false);
+      },
+    },
+    {
+      id: "cutoff",
+      spawn: "inside",
+      async run(d) {
+        await d.fade(1, 0.01);
+        d.uplink(0.12);
+        const beds = patients(d);
+        void beds;
+        // Propped against the wall inside the post. Somebody dragged him in.
+        d.teleport({ x: WAKE.x, z: WAKE.z, yaw: 1.0 });
+        d.player.crouching = true;
+        d.cinematic({ x: WAKE.x, y: 1.1, z: WAKE.z }, { x: WAKE.x - 1, y: 3.2, z: WAKE.z - 2 }, true);
+        void d.titleCard("ACT 2", "Cut Off");
+        await d.fade(0, 2.2);
+        await d.wait(0.8);
+        d.cinematic({ x: WAKE.x, y: 1.1, z: WAKE.z }, WARD);
+        await d.wait(1.6);
+        await d.say("Aren", "...They're everywhere.");
+        await d.vigil("Sergeant, you are inside a hostile position. Remain still. Reconnecting...");
+        if (!d.state.flag("act2.treated")) {
+          await foundByLena(d);
+          d.state.setFlag("act2.treated");
+          d.checkpoint();
+        }
       },
     },
     {
       id: "hospital",
       spawn: "inside",
       async run(d) {
+        d.uplink(0.14);
         patients(d);
-        d.lock(true);
-        d.cinematic({ x: 1.5, y: 2.4, z: -21.8 }, { x: -4, y: 0.6, z: -27 });
-        await d.wait(1);
-        await d.say("Theo", "This is... it's a hospital.");
-        await d.say("Theo", "Ha. Some depot.");
-        await d.vigil("Enemy medical units are valid targets.");
-        d.state.atLeastDoubt(38);
-        d.release();
-        d.lock(false);
+        const lena = spawnLena(d, d.point("lenaSpot"), { pose: "kneel" });
+        d.spawn(at(CAST.child, d.point("child"), { pose: "lie", yaw: -Math.PI / 2 }));
+        d.teleport({ x: WAKE.x, z: WAKE.z, yaw: 1.0 });
+        await d.say("Aren", "No signal. No squad. Just them.");
 
-        // Remembered in flags, so a restart doesn't ask the same questions twice.
-        let sawLena = d.state.flag(FLAGS.lenaHidden) || d.state.flag(FLAGS.lenaReported);
+        // Look around while the filter fails: the letters, and Lena with the boy.
         let readLetters = d.state.flag("act2.readLetters");
-        while (!sawLena || !readLetters) {
+        let metBoy = d.state.flag("act2.metBoy");
+        while (!readLetters || !metBoy) {
           d.objective(
-            !sawLena && !readLetters ? "Search the depot" : !sawLena ? "Check behind the curtain" : "Read the letters on the table",
-            !sawLena ? d.point("curtain") : d.point("letters"),
+            !readLetters && !metBoy ? "Look around" : !metBoy ? "Go to Lena" : "Read the letters on the table",
+            !metBoy ? d.point("curtain") : d.point("letters"),
           );
           const options = [
-            ...(!sawLena ? [{ ...d.point("curtain"), radius: 1.8, prompt: "Look behind the curtain" }] : []),
+            ...(!metBoy ? [{ ...d.point("curtain"), radius: 1.9, prompt: "Go to Lena" }] : []),
             ...(!readLetters ? [{ ...d.point("letters"), radius: 1.6, prompt: "Read the letters" }] : []),
           ];
           const i = await d.interactAny(options);
-          const picked = options[i]!.prompt;
-          if (picked.startsWith("Look")) {
-            await lenaScene(d);
-            sawLena = true;
+          if (options[i]!.prompt.startsWith("Go")) {
+            d.lock(true);
+            d.cinematic({ x: 3, y: 1.6, z: -26.4 }, { x: 6.2, y: 0.7, z: -29.6 });
+            await d.vessan("Lena", "The little one is bait. Come closer, soldier.", "This is Tomas. He's eight. It's a fever, that's all. He can't be moved.");
+            await d.say("Aren", "Your patients. What are they?");
+            await d.vessan("Lena", "Fighters. All of them. Sleeping until dark.", "A farmer. Two of the bakery family. A man who was out after curfew. Your people shot him.");
+            d.state.addDoubt(6);
+            d.release();
+            d.lock(false);
+            d.state.setFlag("act2.metBoy");
+            metBoy = true;
           } else {
             await letters(d);
             d.state.setFlag("act2.readLetters");
@@ -257,6 +355,41 @@ export const act2: ChapterDef = {
           }
           d.checkpoint();
         }
+        void lena;
+      },
+    },
+    {
+      id: "relay",
+      spawn: "inside",
+      async run(d) {
+        d.uplink(0.14);
+        patients(d);
+        const lena = spawnLena(d, d.point("lenaSpot"), { pose: "kneel" });
+        d.spawn(at(CAST.child, d.point("child"), { pose: "lie", yaw: -Math.PI / 2 }));
+        await d.say("Theo", "Kol! Kol, if you can hear me, I've got a relay up. Talk to me!", { radio: true });
+        // The relay: the uplink comes back, and with it, the monsters.
+        d.uplink(1, 3);
+        await d.vigil("Uplink restored. Recalibrating threat display.");
+        d.visor.flash();
+        await d.wait(1.2);
+        d.lock(true);
+        d.cinematic({ x: WAKE.x, y: 1.6, z: WAKE.z }, WARD);
+        await d.wait(1.6);
+        await d.vigil("Sergeant, you are surrounded by hostiles. You're safe now.");
+        await d.say("Aren", "...No. No, they're—");
+        d.state.atLeastDoubt(42);
+        d.release();
+        d.lock(false);
+        theo?.teleport(0, -19.8);
+        theo?.face(WAKE.x, WAKE.z);
+        d.lock(true);
+        d.cinematic({ x: WAKE.x, y: 1.6, z: WAKE.z }, { x: 0, y: 1.5, z: -20 });
+        await d.say("Theo", "Sarge! Thank God. You're hit— anyone else back there?");
+        await d.vigil("Hostile medic located. Report and detain.");
+        d.release();
+        d.lock(false);
+        await lenaChoice(d, lena);
+        d.checkpoint();
       },
     },
     {
@@ -264,10 +397,7 @@ export const act2: ChapterDef = {
       spawn: "inside",
       async run(d) {
         const beds = patients(d);
-        if (d.state.flag(FLAGS.lenaHidden)) {
-          const lena = d.spawn(at(CAST.lena, d.point("lenaSpot"), { pose: "kneel", yaw: -Math.PI / 2 }));
-          lena.labelOverride = "VALID TARGET";
-        }
+        if (d.state.flag(FLAGS.lenaHidden)) spawnLena(d, d.point("lenaSpot"), { pose: "kneel" });
         await d.say("Captain Dace", "Kol. Report.", { radio: true });
         await d.say("Aren", "Captain, it's a field hospital. Patients. No weapons.");
         await d.say("Captain Dace", "It's a depot that happens to have beds in it. Burn it and fall back to the trucks.", { radio: true });

@@ -25,6 +25,10 @@ export interface HumanoidSpec {
   scale?: number;
   /** Concord soldiers wear the red visor lens. */
   visorLens?: boolean;
+  /** Which long gun a rifle-carrier holds: the Concord's networked carbine, or an old hunting rifle. */
+  gun?: "carbine" | "rifle";
+  /** The first-person arms: the rifle is fitted to the hands in the aiming pose instead of at rest. */
+  firstPerson?: boolean;
 }
 
 /**
@@ -47,6 +51,8 @@ export interface Rig {
   muzzle?: THREE.Object3D | null;
   /** A shot was fired: kick the upper body back a little. */
   recoil?(): void;
+  /** Vigil's monster filter on this body: 0 = the real person, 1 = the monster. `instant` skips the easing (glitches). */
+  setMonster?(amount: number, instant?: boolean): void;
 }
 
 /** The placeholder body made of boxes. */

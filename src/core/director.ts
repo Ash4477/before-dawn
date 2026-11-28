@@ -99,6 +99,12 @@ export interface Director {
   say(speaker: string, text: string, opts?: { radio?: boolean; seconds?: number }): Promise<void>;
   /** Vigil speaks; its lines glitch as it breaks down. */
   vigil(text: string): Promise<void>;
+  /**
+   * A Vessan speaks. Through a working visor, Vigil "translates" it into
+   * `threat`; as the uplink fails the translation breaks up; without the
+   * filter you read what they really said.
+   */
+  vessan(speaker: string, threat: string, real: string, opts?: { seconds?: number }): Promise<void>;
   choice(prompt: string, options: { label: string; detail?: string }[]): Promise<number>;
 
   // Challenges
@@ -124,6 +130,11 @@ export interface Director {
   checkpoint(): void;
   /** Leaves this chapter for another one right now. */
   goto(chapter: ChapterId, step?: string | null): never;
+
+  /** Jolts the first-person view (a blast, a blow). */
+  shake(amount: number): void;
+  /** Sets the visor's network uplink (0..1), easing there over `seconds`. */
+  uplink(level: number, seconds?: number): void;
 
   // Player and camera
   lock(locked: boolean): void;

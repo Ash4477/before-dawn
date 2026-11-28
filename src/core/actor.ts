@@ -245,7 +245,17 @@ export class Actor {
   }
 
   /** Applies a visor look by swapping materials. */
-  setLook(look: Look): void {
+  /**
+   * How the visor shows this person. Realistic bodies become Vigil's monster
+   * (`monster` 0..1, so the real face can bleed through); placeholder bodies
+   * fall back to a dark silhouette with a red outline.
+   */
+  setLook(look: Look, monster = 1, instant = false): void {
+    if (this.rig.setMonster) {
+      this.rig.setMonster(look === "hostile" ? monster : 0, instant);
+      // Monsters wear their own (filtered) skin; only bystanders become grey shapes.
+      look = look === "hostile" ? "true" : look;
+    }
     if (look === this.look) return;
     this.look = look;
     for (const part of this.rig.parts) {

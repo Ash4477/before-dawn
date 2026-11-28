@@ -23,6 +23,18 @@ const MISMATCH = ["CIVILIAN?", "ERROR", "HOSTILE", "UNKNOWN", "MEDIC", "CHILD?"]
 
 export class Visor {
   mode: VisorMode = "visor";
+  /**
+   * The network link the filter runs on, 0..1. At 1 Vigil paints every
+   * hostile as a monster. As it drops (thick walls, jamming, distance) the
+   * filter stutters: real faces show through for moments, longer and more
+   * often as the signal weakens, and labels turn to static.
+   */
+  uplink = 1;
+  private shownUplink = 1;
+  private glitches = new WeakMap<Actor, { t: number; m: number }>();
+  private glass: HTMLElement;
+  private noise: HTMLElement;
+  private signal: HTMLElement;
   private stage: VisorStage = "clean";
   private flickerTimer = 4;
   private labelsRoot: HTMLElement;
@@ -41,8 +53,11 @@ export class Visor {
   constructor(overlay: HTMLElement) {
     overlay.insertAdjacentHTML(
       "afterbegin",
-      `<div class="visor-scan" aria-hidden="true"></div>
+      `<div class="visor-glass" aria-hidden="true"></div>
+       <div class="visor-scan" aria-hidden="true"></div>
+       <div class="visor-noise" aria-hidden="true"></div>
        <div class="visor-cracks" aria-hidden="true">${CRACKS_SVG}</div>
+       <div class="visor-signal" aria-hidden="true"><span class="bars"><i></i><i></i><i></i><i></i></span><b>UPLINK</b></div>
        <div class="visor-glitch" aria-hidden="true"></div>
        <div class="labels" aria-hidden="true"></div>`,
     );
@@ -50,6 +65,9 @@ export class Visor {
     this.cracks = overlay.querySelector(".visor-cracks")!;
     this.glitch = overlay.querySelector(".visor-glitch")!;
     this.labelsRoot = overlay.querySelector(".labels")!;
+    this.glass = overlay.querySelector(".visor-glass")!;
+    this.noise = overlay.querySelector(".visor-noise")!;
+    this.signal = overlay.querySelector(".visor-signal")!;
   }
 
   /** Forces someone to show their true look for a few seconds (scripted reveals). */
@@ -83,7 +101,19 @@ export class Visor {
     const active = this.mode === "visor" && stage !== "broken";
 
     this.applyGrade(active);
+    // The helmet: its glass edges frame the view until Aren takes it off.
+    this.glass.classList.toggle("is-on", this.mode === "visor" && stage !== "broken");
     this.scan.classList.toggle("is-on", active);
+    // Uplink: a readout on the glass, and static as it fails.
+    this.shownUplink = THREE.MathUtils.damp(this.shownUplink, this.uplink, 3, dt);
+    const lost = active ? 1 - this.shownUplink : 0;
+    this.noise.style.opacity = (lost * (0.35 + Math.random() * 0.4)).toFixed(3);
+    this.signal.classList.toggle("is-on", active);
+    this.signal.dataset.bars = String(Math.round(this.shownUplink * 4));
+    this.signal.classList.toggle("is-lost", active && this.shownUplink < 0.12);
+    const label = this.signal.querySelector("b")!;
+    const text = this.shownUplink < 0.12 ? "UPLINK LOST" : `UPLINK ${Math.round(this.shownUplink * 100)}%`;
+    if (label.textContent !== text) label.textContent = text;
     this.cracks.classList.toggle("is-on", active && stage === "fracture");
     this.cracks.dataset.level = stage;
 
@@ -117,7 +147,27 @@ export class Visor {
         if (a.tag === "hostile") look = "hostile";
         else if (a.tag === "civilian") look = "civilian";
       }
-      a.setLook(look);
+      // A weak uplink makes the monster stutter: the real person shows for a moment, then the filter reasserts.
+      let monster = 1;
+      let instant = a.flicker > 0;
+      if (look === "hostile" && this.uplink < 0.999) {
+        const g = this.glitches.get(a) ?? { t: 0, m: 1 };
+        g.t -= dt;
+        if (g.t <= 0) {
+          const weak = 1 - this.uplink;
+          if (Math.random() < 0.2 + weak * 0.75) {
+            g.m = Math.random() * this.uplink * 0.5;
+            g.t = 0.06 + Math.random() * (0.15 + weak * 0.6);
+          } else {
+            g.m = 1;
+            g.t = 0.1 + Math.random() * 0.8 * this.uplink;
+          }
+        }
+        this.glitches.set(a, g);
+        monster = g.m;
+        instant = true;
+      }
+      a.setLook(look, monster, instant);
 
       // Labels.
       let text: string | null = null;
@@ -128,6 +178,7 @@ export class Visor {
           else text = a.labelText;
         }
         if (a.flicker > 0) text = "DISPLAY ERROR";
+        else if (this.uplink < 0.5 && a.tag === "hostile" && Math.random() < 0.6 - this.uplink) text = Math.random() < 0.5 ? "NO DATA" : "▒▒▒▒▒▒";
       }
       a.labelText = text;
       if (!text) continue;

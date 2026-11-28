@@ -12,6 +12,13 @@ import { at, CAST, placeBeside, walkBeside } from "./cast";
 
 let theo: Actor | null = null;
 
+/** What the people at the rail yard really shouted. Vigil translated it; Act 3's raw feed plays it back. */
+export const RAW = {
+  yard: "Soldiers! Get down! Get the boys out of the yard!",
+  wagons: "Please! It's only grain! We have families—",
+  boy: "Mama! Mama, they're shooting!",
+};
+
 function enemies(d: Director, names: string[]): Actor[] {
   return names.map((n) => {
     const a = d.spawn(at(CAST.railWorker, d.point(n), { hp: 2, yaw: 0 }));
@@ -58,6 +65,7 @@ export const act1: ChapterDef = {
         const foes = enemies(d, ["e1a", "e1b", "e1c"]);
         d.combat(true);
         await d.vigil("Three hostiles ahead. Weapons free.");
+        await d.vessan("Rail worker", "Concord! Kill them! Hang them from the cranes!", RAW.yard, { seconds: 2.6 });
         d.objective(
           touch ? "Clear the yard: AIM, then FIRE when they stand up" : "Clear the yard: hold right-click to aim, left-click to fire",
           null,
@@ -99,6 +107,7 @@ export const act1: ChapterDef = {
         d.combat(true);
         d.objective("Push through the wagons toward the shed", d.point("shedApproach"));
         await d.vigil("Contact. Three more.");
+        await d.vessan("Farmer", "Burn their trucks! Leave none of them breathing!", RAW.wagons, { seconds: 2.6 });
         await d.until(() => foes.every((f) => f.down));
         d.combat(false);
         await d.say("Theo", "Clear! That's the lot of them, I think.");
@@ -118,6 +127,7 @@ export const act1: ChapterDef = {
         const boy = d.spawn(at(CAST.boy, { x: 0, z: -30.6 }, { yaw: Math.PI / 2, speed: 4.6 }));
         // Out through the door, then west along the front of the shed.
         void boy.moveTo(0, -28.6, 4.6).then(() => boy.moveTo(-9, -27.5, 4.6));
+        await d.vessan("Hostile", "Death to the Concord!", RAW.boy, { seconds: 1.3 });
         await d.vigil("Hostile fleeing. Fire.");
         const fired = await d.qte({ label: "FIRE", mode: "press", seconds: 2.2 });
         if (!fired) await d.vigil("Assisting.");

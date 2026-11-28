@@ -7,7 +7,7 @@ import type { Point } from "../world/kit";
 
 type Look = Omit<ActorSpec, "x" | "z">;
 
-const CONCORD = { top: 0x66724f, pants: 0x3d4235, vest: 0x3d4235, headwear: "helmet", headwearColor: 0x66724f } as const;
+const CONCORD = { top: 0x66724f, pants: 0x3d4235, vest: 0x3d4235, headwear: "helmet", headwearColor: 0x66724f, gun: "carbine" } as const;
 
 export const CAST = {
   theo: { ...CONCORD, name: "Theo", tag: "ally", prop: "rifle", visorLens: true, skin: 0xc49a78, speed: 2.4 } as Look,
@@ -31,6 +31,7 @@ export const CAST = {
     headwearColor: 0x8a2a22,
     tag: "ally",
     prop: "rifle",
+    gun: "carbine",
     visorLens: true,
   } as Look,
   clerk: { top: 0x55604a, pants: 0x34382d, headwear: "none", tag: "ally", prop: "clipboard" } as Look,
@@ -127,17 +128,17 @@ export function at(look: Look, p: Point | { x: number; z: number }, extra: Parti
   return { ...look, x: p.x, z: p.z, yaw: (p as Point).yaw ?? 0, ...extra };
 }
 
-/**
- * Makes a companion walk a little behind and to the left of the player, so
- * they stay out of the over-the-shoulder camera on the right.
- */
+/** Where a companion walks, relative to Aren: to the left and a step ahead, at the edge of the view. */
+const BESIDE = { x: -1.25, z: -0.9 };
+
+/** Makes a companion walk beside the player, where a first-person view still catches them. */
 export function walkBeside(d: Director, actor: Actor): void {
   const target = new THREE.Vector3();
   actor.follow(() => {
     const p = d.player.position;
     const yaw = d.player.yaw;
-    const ox = -1.3;
-    const oz = 1.4;
+    const ox = BESIDE.x;
+    const oz = BESIDE.z;
     return target.set(p.x + Math.cos(yaw) * ox + Math.sin(yaw) * oz, 0, p.z - Math.sin(yaw) * ox + Math.cos(yaw) * oz);
   }, 0.5);
 }
@@ -146,5 +147,5 @@ export function walkBeside(d: Director, actor: Actor): void {
 export function placeBeside(d: Director, actor: Actor): void {
   const p = d.player.position;
   const yaw = d.player.yaw;
-  actor.teleport(p.x + Math.cos(yaw) * -1.3 + Math.sin(yaw) * 1.4, p.z - Math.sin(yaw) * -1.3 + Math.cos(yaw) * 1.4, yaw);
+  actor.teleport(p.x + Math.cos(yaw) * BESIDE.x + Math.sin(yaw) * BESIDE.z, p.z - Math.sin(yaw) * BESIDE.x + Math.cos(yaw) * BESIDE.z, yaw);
 }

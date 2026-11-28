@@ -3,6 +3,7 @@ import type { ChapterDef, Director } from "../core/director";
 import { FLAGS } from "../game/rules";
 import { ARCHIVE_OFFSET, buildArchive } from "../world/kestrel";
 import { buildRailYard } from "../world/railYard";
+import { RAW } from "./act1";
 import { at, CAST, placeBeside, walkBeside } from "./cast";
 
 /**
@@ -258,7 +259,7 @@ export const act3: ChapterDef = {
         });
         await d.vigil("Sergeant, your heart rate is elevated. Recalibrating perception—");
         await d.qte({
-          label: "TEAR OFF THE VISOR",
+          label: "TAKE OFF THE HELMET",
           mode: "hold",
           seconds: 1.8,
         });
@@ -332,6 +333,7 @@ export const memory: ChapterDef = {
         await d.say("Aren", "Same yard. Same night. No red.");
         d.objective("Walk the yard and see it as it was", d.point("e1a"));
         await d.interact({ x: 5, z: 6.8, radius: 2.6, prompt: "Look closer" });
+        await d.vessan("Rail worker · raw audio", "", RAW.yard);
         await d.say("Aren", "No uniform. A railway jacket. That's a hunting rifle older than me.");
         d.objective("Walk the yard and see it as it was", d.point("grain"));
         await d.interact({
@@ -339,6 +341,7 @@ export const memory: ChapterDef = {
           radius: 2.6,
           prompt: "Look closer",
         });
+        await d.vessan("Farmer · raw audio", "", RAW.wagons);
         await d.say("Aren", "Farmers. Loading the winter grain. They were guarding food.");
         d.state.atLeastDoubt(70);
         if (d.state.doubt > 79) d.state.setDoubt(79);
@@ -353,6 +356,7 @@ export const memory: ChapterDef = {
         d.player.object.visible = false;
         d.cinematic({ x: -5.6, y: 1.6, z: -27.9 }, { x: -2.5, y: 1.15, z: -29.2 });
         await d.wait(1);
+        await d.vessan("Boy · raw audio", "", RAW.boy);
         await d.say("Aren", "He's fifteen. Maybe. That's not a weapon. It's a radio.");
         if (d.state.flag(FLAGS.act1FiredYourself)) await d.say("Aren", "Vigil said hostile, and I pulled the trigger. I didn't even look.");
         else await d.say("Aren", "Vigil fired, and I let it. I didn't even look.");

@@ -206,11 +206,15 @@ export class Hud {
    * Shows a line of dialogue. Resolves after a reading time, or early when the
    * player presses Space/Enter or taps the subtitle.
    */
-  say(speaker: string, text: string, opts: { radio?: boolean; vigil?: boolean; glitch?: boolean; seconds?: number } = {}): Promise<void> {
+  say(
+    speaker: string,
+    text: string,
+    opts: { radio?: boolean; vigil?: boolean; glitch?: boolean; translated?: boolean; seconds?: number } = {},
+  ): Promise<void> {
     const seconds = opts.seconds ?? Math.min(7, 1.6 + text.length * 0.045);
     const shown = opts.glitch ? glitchText(text) : text;
     this.subtitle.hidden = false;
-    this.subtitle.className = `subtitle${opts.radio ? " is-radio" : ""}${opts.vigil ? " is-vigil" : ""}`;
+    this.subtitle.className = `subtitle${opts.radio ? " is-radio" : ""}${opts.vigil ? " is-vigil" : ""}${opts.translated ? " is-translated" : ""}`;
     this.subtitle.innerHTML = `${speaker ? `<b>${escapeHtml(speaker)}</b>` : ""}<span>${escapeHtml(shown)}</span>`;
     return new Promise<void>((resolve, reject) => {
       let left = seconds;

@@ -192,6 +192,77 @@ function retarget(clip: THREE.AnimationClip, key: string, target: THREE.Object3D
   return out;
 }
 
+// ---------- Vigil's monsters ----------
+
+interface MonsterUniforms {
+  amount: { value: number };
+  time: { value: number };
+}
+
+const EYE_GEO = new THREE.SphereGeometry(0.015, 8, 6);
+const EYE_MAT = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.35, 0.2), toneMapped: false, fog: false });
+
+const MONSTER_NOISE = /* glsl */ `
+  uniform float uMonster;
+  uniform float uMTime;
+  varying vec3 vMW;
+  float mHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float mNoise(vec3 x) {
+    vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(mHash(i), mHash(i + vec3(1, 0, 0)), f.x), mix(mHash(i + vec3(0, 1, 0)), mHash(i + vec3(1, 1, 0)), f.x), f.y),
+               mix(mix(mHash(i + vec3(0, 0, 1)), mHash(i + vec3(1, 0, 1)), f.x), mix(mHash(i + vec3(0, 1, 1)), mHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }`;
+
+/**
+ * Vigil's filter, in the person's own material: by uMonster the skin goes
+ * charred black with glowing red veins that crawl, a red rim burns around the
+ * outline, and the surface swells into lumps and spikes. At 0 the person looks
+ * like themself, so the visor can let the real face bleed through.
+ */
+function monsterize(m: THREE.MeshStandardMaterial, u: MonsterUniforms): void {
+  const prev = m.onBeforeCompile;
+  const prevKey = m.customProgramCacheKey();
+  m.onBeforeCompile = (shader, renderer) => {
+    prev.call(m, shader, renderer);
+    shader.uniforms.uMonster = u.amount;
+    shader.uniforms.uMTime = u.time;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${MONSTER_NOISE}`).replace(
+      "#include <project_vertex>",
+      `vec4 mvPosition = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        mvPosition = instanceMatrix * mvPosition;
+      #endif
+      vMW = (modelMatrix * mvPosition).xyz;
+      mvPosition = modelViewMatrix * mvPosition;
+      if (uMonster > 0.001) {
+        float lump = mNoise(vMW * 7.0 + vec3(0.0, uMTime * 0.6, 0.0));
+        float spike = pow(mNoise(vMW * 26.0 + vec3(uMTime * 0.2)), 5.0);
+        mvPosition.xyz += normalize(transformedNormal) * (0.008 + 0.03 * lump + 0.11 * spike) * uMonster;
+      }
+      gl_Position = projectionMatrix * mvPosition;`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${MONSTER_NOISE}`).replace(
+      "#include <emissivemap_fragment>",
+      `#include <emissivemap_fragment>
+      if (uMonster > 0.001) {
+        // Charred, matte skin.
+        float n = mNoise(vMW * 13.0 + vec3(0.0, -uMTime * 0.35, 0.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.009, 0.008) * (0.6 + 0.8 * n), uMonster);
+        roughnessFactor = mix(roughnessFactor, 1.0, uMonster);
+        metalnessFactor = mix(metalnessFactor, 0.0, uMonster);
+        // Thin cracks of ember, only in patches, breathing.
+        float patchy = smoothstep(0.52, 0.78, mNoise(vMW * 3.2 + vec3(uMTime * 0.05)));
+        float crack = 1.0 - smoothstep(0.0, 0.018, abs(n - 0.5));
+        float pulse = 0.5 + 0.5 * sin(uMTime * 2.4 + vMW.y * 6.0);
+        // A thin burning edge around the outline.
+        float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 5.0);
+        totalEmissiveRadiance += (vec3(1.0, 0.16, 0.05) * crack * patchy * (0.6 + pulse) * 1.3 + vec3(0.9, 0.07, 0.03) * rim * 0.9) * uMonster;
+      }`,
+    );
+  };
+  m.customProgramCacheKey = () => `${prevKey}|monster-v2`;
+}
+
 // ---------- Clothes ----------
 
 /**
@@ -231,12 +302,20 @@ function bodyFor(spec: HumanoidSpec): string {
 // ---------- The rig ----------
 
 const TURN = Math.PI; // Mixamo bodies face +Z; the game's forward is -Z.
+
+/** Where the hands hold each long gun, in the gun's own space (metres; barrel toward -Z, standing on y = 0). */
+const HOLD_POINTS: Record<"carbine" | "rifle", { grip: THREE.Vector3; fore: THREE.Vector3 }> = {
+  carbine: { grip: new THREE.Vector3(0, 0.2, 0.03), fore: new THREE.Vector3(0, 0.27, -0.2) },
+  rifle: { grip: new THREE.Vector3(0, 0.05, 0.2), fore: new THREE.Vector3(0, 0.05, -0.15) },
+};
 const _x = new THREE.Vector3(1, 0, 0);
+const _z = new THREE.Vector3(0, 0, 1);
 
 /** The barrel tip in the rifle's own space: the middle of the vertices at its far (-Z) end. */
-let muzzleCache: THREE.Vector3 | null = null;
-function muzzleOf(rifle: THREE.Object3D): THREE.Vector3 {
-  if (muzzleCache) return muzzleCache;
+const muzzleCache = new Map<string, THREE.Vector3>();
+function muzzleOf(rifle: THREE.Object3D, key: string): THREE.Vector3 {
+  const hit = muzzleCache.get(key);
+  if (hit) return hit;
   rifle.updateMatrixWorld(true);
   const inv = rifle.matrixWorld.clone().invert();
   const pts: THREE.Vector3[] = [];
@@ -250,7 +329,7 @@ function muzzleOf(rifle: THREE.Object3D): THREE.Vector3 {
   const minZ = Math.min(...pts.map((p) => p.z));
   const tip = pts.filter((p) => p.z < minZ + 0.015);
   const c = tip.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(Math.max(1, tip.length));
-  muzzleCache = c;
+  muzzleCache.set(key, c);
   return c;
 }
 const _v = new THREE.Vector3();
@@ -280,6 +359,12 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
   turn.add(model);
   root.add(turn);
 
+  // How much Vigil's monster filter has this person (0 = themself, 1 = the full monster).
+  const mon: MonsterUniforms = { amount: { value: 0 }, time: { value: Math.random() * 100 } };
+  let monsterTarget = 0;
+  let monsterSnap = false;
+  let twitch = 0;
+
   // Clothes and skin.
   const parts: THREE.Mesh[] = [];
   model.traverse((o) => {
@@ -293,9 +378,11 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
       if (/shirt|coat|suit|top/.test(n)) return dyed(m, spec.top);
       if (/pants|trouser|skirt/.test(n)) return dyed(m, spec.pants);
       if (/shoe|sneaker|heel|boot/.test(n)) return dyed(m, 0x26221e, 0.6);
-      return m;
+      // Each person owns their materials, so Vigil can turn one of them into a monster.
+      return (m as THREE.MeshStandardMaterial).clone();
     };
-    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(recolour) : recolour(mesh.material);
+    const haunt = (m: THREE.Material): THREE.Material => (monsterize(m as THREE.MeshStandardMaterial, mon), m);
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(recolour).map(haunt) : haunt(recolour(mesh.material));
     mesh.userData.trueMat = mesh.material;
     parts.push(mesh);
   });
@@ -384,22 +471,29 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
   let muzzle: THREE.Object3D | null = null;
   const inHands = new THREE.Matrix4();
   const onBack = new THREE.Matrix4();
-  if (spec.prop === "rifle" && lib.gear.has("rifle") && gripR && gripL && chest) {
-    rifle = lib.gear.get("rifle")!.clone();
+  // The Concord carry the carbine; Vessans an old Lee-Enfield.
+  const gunName = spec.gun === "carbine" && lib.gear.has("carbine") ? "carbine" : "rifle";
+  if (spec.prop === "rifle" && lib.gear.has(gunName) && gripR && gripL && chest) {
+    rifle = lib.gear.get(gunName)!.clone();
     muzzle = new THREE.Object3D();
-    muzzle.position.copy(muzzleOf(rifle));
+    muzzle.position.copy(muzzleOf(rifle, gunName));
     rifle.add(muzzle);
-    pose("armedIdle");
+    pose(spec.firstPerson ? "aim" : "armedIdle");
     const r = posOf(gripR, 1.2);
     const l = posOf(gripL, 1.3);
-    // Barrel from the right hand toward the left; the grip (about 0.2 m behind
-    // the rifle's middle, below the bore) sits in the right hand.
-    const zAxis = r.clone().sub(l).normalize(); // the rifle's +Z points to the stock
-    const xAxis = new THREE.Vector3(0, 1, 0).cross(zAxis).normalize();
-    const yAxis = zAxis.clone().cross(xAxis);
-    const grip = new THREE.Vector3(0, 0.05, 0.2);
-    const pos = r.clone().sub(xAxis.clone().multiplyScalar(grip.x)).sub(yAxis.clone().multiplyScalar(grip.y)).sub(zAxis.clone().multiplyScalar(grip.z));
-    rifle.matrix.makeBasis(xAxis, yAxis, zAxis).setPosition(pos);
+    // Two contact points in the gun's own space: the pistol grip goes in the right hand, the
+    // fore-end in the left. The gun is turned so the line between them runs hand to hand,
+    // top up, and moved so the grip sits in the right hand.
+    const { grip, fore } = HOLD_POINTS[gunName];
+    const ga = fore.clone().sub(grip).normalize();
+    const gUp = new THREE.Vector3(0, 1, 0).addScaledVector(ga, -ga.y).normalize();
+    const gunFrame = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(gUp, ga), gUp, ga);
+    const wa = l.clone().sub(r).normalize();
+    const wUp = new THREE.Vector3(0, 1, 0).addScaledVector(wa, -wa.y).normalize();
+    const handFrame = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(wUp, wa), wUp, wa);
+    const turn = handFrame.multiply(gunFrame.invert());
+    const pos = r.clone().sub(grip.clone().applyMatrix4(turn));
+    rifle.matrix.copy(turn).setPosition(pos);
     rifle.matrix.decompose(rifle.position, rifle.quaternion, rifle.scale);
     gear(gripR, rifle);
     inHands.copy(rifle.matrix);
@@ -462,6 +556,52 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
   let current: THREE.AnimationAction | null = null;
   let currentState: State | null = null;
 
+  // The monster's eyes: two red points where the person's eyes are.
+  const eyes = new THREE.Group();
+  const headBone = bone(model, "Head");
+  if (headBone) {
+    pose("idle");
+    const hp = posOf(headBone, 1.6);
+    for (const side of [-1, 1]) {
+      const e = new THREE.Mesh(EYE_GEO, EYE_MAT);
+      e.position.set(hp.x + side * 0.034 * s, hp.y + 0.085 * s, hp.z - 0.1 * s);
+      e.scale.setScalar(s);
+      eyes.add(e);
+    }
+    root.add(eyes);
+    root.updateMatrixWorld(true);
+    headBone.attach(eyes);
+    eyes.visible = false;
+  }
+  const deform = {
+    spine: bone(model, "Spine1"),
+    chestB: bone(model, "Spine2"),
+    neck: bone(model, "Neck"),
+    head: headBone,
+    arms: ["LeftArm", "RightArm", "LeftForeArm", "RightForeArm"].map((n) => bone(model, n)).filter((b): b is THREE.Object3D => !!b),
+    hands: ["LeftHand", "RightHand"].map((n) => bone(model, n)).filter((b): b is THREE.Object3D => !!b),
+    shoulders: ["LeftShoulder", "RightShoulder"].map((n) => bone(model, n)).filter((b): b is THREE.Object3D => !!b),
+  };
+  /** Bends and stretches the body into Vigil's monster, by `k` (after the animation has posed it). */
+  const monsterPose = (k: number, dt: number) => {
+    mon.time.value += dt;
+    eyes.visible = k > 0.45;
+    const bend = (b: THREE.Object3D | null, a: number) => {
+      if (b && a) b.quaternion.multiply(_q.setFromAxisAngle(_x, a));
+    };
+    bend(deform.spine, 0.3 * k);
+    bend(deform.chestB, 0.22 * k);
+    bend(deform.neck, 0.4 * k);
+    bend(deform.head, -0.55 * k + (twitch > 0 ? (Math.random() - 0.5) * 0.6 * k : 0));
+    for (const b of deform.shoulders) b.quaternion.multiply(_q.setFromAxisAngle(_z, (b.name.startsWith("Left") ? -0.25 : 0.25) * k));
+    for (const b of deform.arms) b.scale.set(1, 1 + 0.28 * k, 1);
+    for (const b of deform.hands) b.scale.setScalar(1 + 0.6 * k);
+    deform.head?.scale.setScalar(1 - 0.1 * k);
+  };
+
+  // Setup posed the body several times; start the real animation from nothing.
+  mixer.stopAllAction();
+
   const rig: Rig = {
     root,
     parts,
@@ -472,6 +612,10 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
     muzzle,
     recoil() {
       kick = 1;
+    },
+    setMonster(amount: number, instant = false) {
+      monsterTarget = amount;
+      monsterSnap = instant;
     },
     animate(dt: number, a: AnimInput) {
       rig.crouch = THREE.MathUtils.damp(rig.crouch, a.crouching || a.pose === "kneel" ? 1 : 0, 10, dt);
@@ -512,6 +656,13 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
         }
       }
       mixer.update(dt);
+      // Vigil's monster: eases in and out, unless the visor is glitching (then it jumps).
+      mon.amount.value = monsterSnap ? monsterTarget : THREE.MathUtils.damp(mon.amount.value, monsterTarget, 6, dt);
+      if (mon.amount.value > 0.001 || deform.head?.scale.x !== 1) {
+        // Monsters move in fits: now and then a twitch of the head.
+        twitch = twitch > 0 ? twitch - dt : Math.random() < dt * 0.6 * mon.amount.value ? 0.12 : 0;
+        monsterPose(mon.amount.value, dt);
+      }
       // Recoil: the chest snaps back and settles over about a fifth of a second.
       if (kick > 0.001 && chest) {
         _q.setFromAxisAngle(_x, -0.09 * kick);

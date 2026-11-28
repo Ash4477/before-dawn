@@ -1,6 +1,8 @@
 # Before Dawn
 
-A short 3D story game about a soldier whose combat visor tells him who the enemy is, until it starts to glitch. About 40 minutes, three endings. Built for the web first (desktop and phone browsers, landscape), then Android and iOS.
+A short first-person story game about a soldier whose combat visor tells him who the enemy is. Through Vigil, the AI in his helmet, the people of Vessa are monsters and their words are threats, until he is cut off inside their post, the uplink fails, and the monsters turn out to be the people keeping him alive. About 40 minutes, three endings. Built for the web first (desktop and phone browsers, landscape), then Android and iOS.
+
+Where it's going: [docs/DIRECTION.md](docs/DIRECTION.md).
 
 The whole story from the design doc is playable: the prologue, Acts 1–4, the Act 3 memory replay, the radio tower, the rooftop finale and all three endings. Art and sound are placeholders made in code, ready to be swapped for real models and recordings.
 
@@ -31,7 +33,7 @@ URL options: `?debug=1` shows the DEV panel in a built game (jump to any chapter
 | Move | WASD or arrows | Left thumb anywhere on the left side |
 | Run | Shift | Push the joystick all the way |
 | Look | Mouse (click the game to capture it) | Drag on the right side |
-| Aim / fire (Act 1) | Hold right mouse / left mouse | AIM (toggle) / FIRE |
+| Aim down the sights / fire (Act 1) | Hold right mouse / left mouse | AIM (toggle) / FIRE |
 | Crouch, take cover | C | CROUCH |
 | Use, inspect | E | USE |
 | Resist Vigil | Hold E on a redacted document | Hold the red bar |
@@ -46,11 +48,11 @@ Settings: Story or Soldier difficulty, auto-complete quick-time events, large su
 | Chapter | Where | What happens |
 | --- | --- | --- |
 | Prologue | Slides | Daniel's funeral, the recruitment poster, Vigil switches on |
-| Act 1 — The Believer | Rail Yard | Cover combat against red "hostiles", the grain "weapons cache", the shot at the shed |
-| Act 2 — The Crack | Dunmar village | Stealth past patrols, the first visor flicker, the "depot" is a hospital, **Choice A** (Lena) and **Choice B** (obey / stall / evacuate) |
+| Act 1 — The Believer | Rail Yard | Cover combat against Vigil's monsters, their "translated" threats, the grain "weapons cache", the shot at the shed |
+| Act 2 — Cut Off | Dunmar village | Stealth past monster patrols, the woman at the well, a Concord shell lands early: Aren wakes inside the "insurgent post" with no uplink, and the monster who comes for him is Lena, a medic. The filter fails; the patients, the boy, the letters. Theo's relay brings the monsters back. **Choice A** (Lena) and **Choice B** (obey / stall / evacuate) |
 | Act 3 — The Truth | Kestrel archive | Get in (Lena's code or a stolen keycard), the referendum, mines and Operation Mirror files, the rewind |
-| Rewind | Rail Yard, no filter | The same yard as it really was. The boy had a radio |
-| Act 3, continued | Archive | Daniel's file, tearing off the visor, escaping the alarm |
+| Rewind | Rail Yard, no filter | The same yard as it really was, with the real words. The boy had a radio |
+| Act 3, continued | Archive | Daniel's file, taking off the helmet, escaping the alarm |
 | Act 4 — Atonement | Kestrel base | Time for two of three: free the prisoners, jam the guns, or leave for the tower |
 | The Tower | Dunmar radio tower | Old Pell: Lena vouches, or Aren must convince him (2 of 3 right answers) |
 | Finale | The roof at dawn | Dace arrives. Theo decides how it ends |
@@ -92,7 +94,9 @@ await d.inspect({ title: "Letters", body: ["…"] }, { doubt: 6 });
 
 If the player is spotted or killed, the step restarts from its checkpoint with the story state rewound. `d.checkpoint()` saves progress part-way through a step.
 
-**The visor.** Doubt (0–100) sets the stage: clean (red silhouettes, labels), flicker (people show through for a split second), fracture (cracks, mismatched labels), broken (no visor, full colour). Vigil redacts evidence until the player holds Use to resist, which raises Doubt further.
+**First person.** The camera sits at Aren's eyes (`src/engine/fpcamera.ts`): head bob, a jolt when hit, and scripted moments turn the view toward what matters instead of cutting away. What you see of yourself is a second copy of Aren's body held in the rifle-aim pose with the head hidden, fixed to the camera (`src/engine/viewmodel.ts`): it sways, bobs, kicks on each shot, tucks when you walk into a wall, and slides from the hip to the sights when you aim.
+
+**The visor.** Doubt (0–100) sets the stage: clean, flicker (people show through for a split second), fracture (cracks, mismatched labels), broken (the helmet is off: full colour, no HUD frame). Through the visor, anyone Vigil tags hostile is drawn as a monster by a shader on their own materials (`monsterize` in `src/core/people.ts`): charred skin, crawling ember cracks, a burning rim, a ragged outline, a hunched and stretched body, red eyes, and twitches. Because it is a 0–1 amount, the real face can bleed through. **Uplink** (0–1, `d.uplink()`) is the network the filter runs on: as it drops, the monsters stutter, labels turn to static, and Vigil's translation of Vessan speech (`d.vessan(speaker, threat, real)`) breaks up into what was really said. Vigil redacts evidence until the player holds Use to resist, which raises Doubt further.
 
 **Characters.** The cast is four Mixamo bodies (a gas-masked soldier, a man and two women) in `public/models/people.glb`, animated by Mixamo clips from `moves.glb` (`src/core/people.ts`). Each role picks a body, its clothes are re-dyed in a shader (folds and seams kept from the texture), and the rifle, radio, lantern, bucket and clipboard from `gear.glb` are attached to the hands, slung on the back while walking unarmed. The rifle is lined up from where both hands sit in the "Rifle Idle" pose, so it stays in the grip. Clips recorded on one Mixamo skeleton are re-expressed for the others' rest pose when first used. Without `people.glb` the game uses the Quaternius cast (`characters.glb`, `animations.glb`, `src/core/models.ts`), and without either, box figures.
 
@@ -130,6 +134,7 @@ The list of models and their sizes in metres is at the top of the script.
 
 - **Synthesized sound.** Swap `Sfx` (src/engine/audio.ts) for recorded audio; ohmygame can generate it.
 - **Some interiors are still plain rooms.** The hospital, bunker, cells and radio room have furniture but box walls; the guard hut and stair huts are simplest.
+- **First-person pass in progress** (see docs/DIRECTION.md): the prologue is still slides (a playable helmet boot-up is next), the Concord carbine is a stylised stand-in until a realistic near-future rifle is sourced, and objectives still show after the helmet comes off.
 - **Helmets and packs are basic shapes.** The rifle, radio, lantern and bucket are real models; the soldiers' helmets come with the Mixamo body. A CC0 or CC-BY helmet would let other roles wear one.
 - **No voice acting.** All dialogue is subtitles.
 - **Not yet tested on real phones.** It was tested in a phone-sized touch browser; check performance on a mid-range device before the mobile release.
@@ -144,7 +149,7 @@ The generated files are committed, so you only need this to change them. Each sc
 | `build-env.mjs` | Quaternius MegaKit + packs | `public/models/environment.glb` |
 | `build-models.mjs` | Quaternius characters + animations | `characters.glb`, `animations.glb` (fallback cast) |
 | `build-mixamo.mjs` | Mixamo GLBs (converted with `/fbx-convert.html` in `npm run dev`) | `people.glb`, `moves.glb` |
-| `build-gear.mjs` | Sketchfab + Poly Haven folders | `gear.glb` (rifle, radio, lantern, bucket) |
+| `build-gear.mjs` | Sketchfab + Poly Haven folders (+ the Quaternius showcase `public/glb` for the carbine) | `gear.glb` (rifle, carbine, radio, lantern, bucket) |
 | `build-photoprops.mjs` | Poly Haven glTF downloads | `photoprops.glb` (barrel, stumps, rocks, log, porch furniture) |
 | `build-surfaces.mjs` | Poly Haven texture sets | `public/textures/*.webp` + `surfaces.json` |
 | `build-skies.mjs` | Poly Haven 2K HDRIs | `public/textures/sky/*.webp` + `skies.json` |
@@ -154,7 +159,7 @@ Mixamo downloads are FBX; open `/fbx-convert.html` in the dev server, drop the f
 ## Credits
 
 - **Characters and animations:** [Mixamo](https://www.mixamo.com) (Adobe), used under Mixamo's royalty-free terms. Fallback cast: Quaternius *Universal Base Characters* and *Universal Animation Library* (CC0).
-- **Houses, village props, trees and furniture:** [Quaternius](https://quaternius.com) (CC0): *Medieval Village MegaKit*, *Medieval Village Pack*, *Ultimate Nature Pack*, *Survival Pack*, *Ultimate House Interior Pack*.
+- **Houses, village props, trees and furniture:** [Quaternius](https://quaternius.com) (CC0): *Medieval Village MegaKit*, *Medieval Village Pack*, *Ultimate Nature Pack*, *Survival Pack*, *Ultimate House Interior Pack*. The Concord carbine is from *Modular Sci-Fi Guns* (CC0), repainted.
 - **Surfaces, skies and scanned props:** [Poly Haven](https://polyhaven.com) (CC0): textures, the HDRIs *Kloppenheim 07*, *Bryanston Park Sunrise* and *Rogland Overcast*, and the barrel, stump, moss rocks, dead trunk, table, rocking chair, crate, bucket and lantern models.
 - **"Lee Enfield Rifle (Game-Ready)"** by [Talamander](https://sketchfab.com/toxcrewproductions), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), simplified and re-textured at a smaller size.
 - **"radio"** by [photon (that one larry)](https://sketchfab.com/Professor_E12), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), resized.

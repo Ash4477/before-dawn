@@ -9,17 +9,18 @@ const SPEED = { walk: 3.2, run: 5.6, crouch: 1.7, aim: 2.1 };
 const ACCELERATION = 14;
 export const PLAYER_RADIUS = 0.35;
 
-const PLAYER_LOOK = {
+/** Aren: a Concord sergeant with the visor and the networked carbine. */
+export const PLAYER_LOOK = {
   top: 0x66724f,
   pants: 0x3d4235,
   vest: 0x3d4235,
   headwear: "helmet",
   headwearColor: 0x66724f,
   prop: "rifle",
+  gun: "carbine",
   visorLens: true,
   skin: 0xb08868,
 } as const;
-const TURN_SPEED = 12;
 
 export interface PlayerInput {
   move: MoveVector;
@@ -47,6 +48,8 @@ export class Player {
   constructor() {
     this.rig = createBody(PLAYER_LOOK);
     this.object.add(this.rig.root);
+    // First person: the camera is inside this body, so it isn't drawn (the viewmodel shows the arms).
+    this.rig.root.visible = false;
   }
 
   /** Swaps in a new body (e.g. once the character models have loaded). */
@@ -54,6 +57,22 @@ export class Player {
     this.object.remove(this.rig.root);
     this.rig = createBody(PLAYER_LOOK);
     this.object.add(this.rig.root);
+    this.rig.root.visible = false;
+  }
+
+  /** Eye height for the first-person camera; drops when crouched. */
+  get eyeLevel(): number {
+    return THREE.MathUtils.lerp(1.64, 1.08, this.rig.crouch);
+  }
+
+  /** 0 standing, 1 crouched (smoothed). */
+  get crouch(): number {
+    return this.rig.crouch;
+  }
+
+  /** Ground speed in m/s. */
+  get speed(): number {
+    return Math.hypot(this.velocity.x, this.velocity.z);
   }
 
   get position(): THREE.Vector3 {
@@ -123,12 +142,9 @@ export class Player {
     this.position.x = next.x;
     this.position.z = next.z;
 
-    // Face the camera direction while aiming, otherwise the way you walk.
+    // First person: the body always faces where you look.
     const flatSpeed = Math.hypot(this.velocity.x, this.velocity.z);
-    let targetYaw = this.yaw;
-    if (aiming) targetYaw = input.cameraYaw;
-    else if (flatSpeed > 0.3) targetYaw = Math.atan2(-this.velocity.x, -this.velocity.z);
-    this.yaw = approachAngle(this.yaw, targetYaw, TURN_SPEED * dt);
+    this.yaw = input.cameraYaw;
     this.object.rotation.y = this.yaw;
 
     this.inCover = this.crouching && nearCover(this.position.x, this.position.z, PLAYER_RADIUS + 0.45, 0.9, colliders);
