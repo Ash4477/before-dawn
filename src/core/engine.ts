@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Sfx } from "../engine/audio";
 import { FirstPersonCamera } from "../engine/fpcamera";
 import { Viewmodel } from "../engine/viewmodel";
+import { VigilVoice } from "../engine/voice";
 import { Input } from "../engine/input";
 import { PLAYER_LOOK, PLAYER_RADIUS, Player } from "../engine/player";
 import { createBody } from "./models";
@@ -67,6 +68,8 @@ export class Engine implements Director {
   readonly player = new Player();
   readonly hud: Hud;
   readonly sfx = new Sfx();
+  /** Vigil's spoken lines. */
+  private vigilVoice = new VigilVoice(this.sfx);
   readonly visor: Visor;
   world!: World;
   chapter: ChapterId = "prologue";
@@ -214,6 +217,7 @@ export class Engine implements Director {
         console.warn("[textures] using procedural surfaces:", e),
       ),
       loadSkyPhotos().catch((e) => console.warn("[sky] using painted skies:", e)),
+      this.vigilVoice.load(),
     ]).then(() => undefined);
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -443,6 +447,7 @@ export class Engine implements Director {
         this.cine = null;
         this.lock(false);
         this.uplink(1);
+        this.vigilVoice.stop();
         def.beforeStep?.(this, s.id);
         void this.hud.fade(0, 0.6);
         try {
@@ -559,7 +564,16 @@ export class Engine implements Director {
   vigil(text: string): Promise<void> {
     const stage = this.state.visorStage;
     this.sfx.vigil(stage === "fracture" || stage === "broken");
-    return this.guard(this.hud.say("VIGIL", text, { vigil: true, glitch: stage === "fracture" }));
+    // Spoken too: clean through a whole visor, breaking up once it cracks, small and muffled with the helmet off.
+    const spoken = this.voice(text);
+    const seconds = spoken ? Math.max(spoken + 0.5, Math.min(7, 1.6 + text.length * 0.045)) : undefined;
+    return this.guard(this.hud.say("VIGIL", text, { vigil: true, glitch: stage === "fracture", seconds }));
+  }
+
+  voice(text: string): number {
+    const stage = this.state.visorStage;
+    const mode = stage === "broken" || this.visor.mode !== "visor" ? "distant" : stage === "fracture" || stage === "flicker" ? "breaking" : "clean";
+    return this.vigilVoice.speak(text, mode);
   }
 
   vessan(speaker: string, threat: string, real: string, opts: { seconds?: number } = {}): Promise<void> {

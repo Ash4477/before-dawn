@@ -39,6 +39,11 @@ export class Sfx {
     if (this.master) this.master.gain.value = v;
   }
 
+  /** The audio graph, once the browser allows sound (for voice playback). */
+  get output(): { ctx: AudioContext; out: GainNode } | null {
+    return this.ready;
+  }
+
   private get ready(): { ctx: AudioContext; out: GainNode } | null {
     if (!this.ctx || !this.master || this.ctx.state !== "running") return null;
     return { ctx: this.ctx, out: this.master };

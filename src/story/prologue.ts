@@ -58,6 +58,8 @@ async function bootUp(d: Director, boot: BootScreen): Promise<void> {
     await Promise.race([d.wait(seconds), boot.skipped]);
     if (boot.isSkipped) throw SKIP;
   };
+  /** Vigil says it on the glass and out loud; the wait covers whichever runs longer. */
+  const say = (text: string) => Math.max(boot.say(text), d.voice(text) + 0.6);
   const heartbeat = async (beats: number, bpm: number) => {
     for (let i = 0; i < beats; i++) {
       d.sfx.heartbeat();
@@ -92,8 +94,8 @@ async function bootUp(d: Director, boot: BootScreen): Promise<void> {
   await wait(boot.line("IDENTITY: KOL, AREN · SERGEANT, 3RD RIFLES") + 0.4);
   await wait(boot.line("HEART RATE ............", { ok: "96 · ELEVATED" }) + 0.4);
   await wait(boot.line("NEXT OF KIN: KOL, DANIEL · DECEASED", { warn: true }) + 0.8);
-  await wait(boot.say("Hello, Aren. I've read your file."));
-  await wait(boot.say("Your heart rate is elevated. That's all right. Let me give you some context."));
+  await wait(say("Hello, Aren. I've read your file."));
+  await wait(say("Your heart rate is elevated. That's all right. Let me give you some context."));
   boot.hideVoice();
   boot.clearLog();
   boot.setReticle("off");
@@ -112,7 +114,7 @@ async function bootUp(d: Director, boot: BootScreen): Promise<void> {
     boot.hideContext();
     await wait(0.6);
   }
-  await wait(boot.say("I'll show you who to protect."));
+  await wait(say("I'll show you who to protect."));
   boot.hideVoice();
 
   // The glass clears onto the rail yard, and Vigil shows him the enemy.
@@ -126,13 +128,13 @@ async function bootUp(d: Director, boot: BootScreen): Promise<void> {
   d.hud.setGameplayVisible(true);
   boot.setClear(1, 2.6);
   await wait(3.4);
-  await wait(boot.say("Vessan insurgents. From now on, I mark every one of them for you."));
-  await wait(boot.say("You will never have to wonder who they are."));
+  await wait(say("Vessan insurgents. From now on, I mark every one of them for you."));
+  await wait(say("You will never have to wonder who they are."));
   boot.hideVoice();
   boot.glitch();
   d.sfx.glitch();
   for (const m of monsters) d.remove(m);
   boot.line("TRAINING OVERLAY .......", { ok: "CLOSED" });
   await wait(1.4);
-  await wait(boot.say("Welcome to Vessa, Sergeant."));
+  await wait(say("Welcome to Vessa, Sergeant."));
 }

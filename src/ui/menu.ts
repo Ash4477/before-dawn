@@ -168,6 +168,7 @@ export class Menu {
         "Lee Enfield Rifle (Game-Ready)" by Talamander, CC BY 4.0<br>
         "radio" by photon (that one larry), CC BY 4.0<br>
         Concord carbine: Quaternius Modular Sci-Fi Guns (CC0)<br>
+        Vigil's voice: Piper text-to-speech, "Amy" voice<br>
         Sound is synthesized in code.<br><br>
         The Concord, Vessa and everyone in them are fictional.</p>
         <button type="button" data-act="back-title" class="menu-back">Back</button>

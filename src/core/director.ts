@@ -99,6 +99,8 @@ export interface Director {
   say(speaker: string, text: string, opts?: { radio?: boolean; seconds?: number }): Promise<void>;
   /** Vigil speaks; its lines glitch as it breaks down. */
   vigil(text: string): Promise<void>;
+  /** Plays Vigil's recorded voice for a line without a subtitle; returns its length in seconds (0 if none). */
+  voice(text: string): number;
   /**
    * A Vessan speaks. Through a working visor, Vigil "translates" it into
    * `threat`; as the uplink fails the translation breaks up; without the
