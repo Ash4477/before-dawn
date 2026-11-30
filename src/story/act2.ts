@@ -180,7 +180,7 @@ export const act2: ChapterDef = {
       id: "edge",
       spawn: "start",
       async run(d) {
-        void d.titleCard("ACT 2", "The Crack");
+        void d.titleCard("ACT 2", "Cut Off");
         const g1 = d.spawn(at(CAST.militiaLantern, { x: -3.5, z: 18 }));
         d.patrol(g1, [
           { x: -3.5, z: 18, wait: 2.2 },
@@ -205,7 +205,7 @@ export const act2: ChapterDef = {
           "Dunmar. The depot's at the north end of the village. Militia patrols. Don't engage. Nobody fires a shot until I say so.",
           { radio: true },
         );
-        d.stealth(true);
+        d.stealth(true, { strict: true });
         await d.vigil("Stealth protocol. Stay out of their sight lines.");
         d.objective(
           d.hud.touch
@@ -254,7 +254,7 @@ export const act2: ChapterDef = {
           { range: 9, fovDeg: 60 },
         );
         g5.faceYawNow(Math.PI * 0.75);
-        d.stealth(true);
+        d.stealth(true, { strict: true });
         d.objective("Get to the insurgent post at the north end", d.point("hospitalDoor"));
         await d.reach({ x: 0, z: -17.5 }, 2.2);
         d.stealth(false);
@@ -299,7 +299,6 @@ export const act2: ChapterDef = {
         d.teleport({ x: WAKE.x, z: WAKE.z, yaw: 1.0 });
         d.player.crouching = true;
         d.cinematic({ x: WAKE.x, y: 1.1, z: WAKE.z }, { x: WAKE.x - 1, y: 3.2, z: WAKE.z - 2 }, true);
-        void d.titleCard("ACT 2", "Cut Off");
         await d.fade(0, 2.2);
         await d.wait(0.8);
         d.cinematic({ x: WAKE.x, y: 1.1, z: WAKE.z }, WARD);

@@ -28,22 +28,32 @@ function enemies(d: Director, names: string[]): Actor[] {
 }
 
 /**
- * A fight ends when every foe is down, or when Aren pushes past them: whoever
- * is still hiding falls back and leaves, so a missed enemy behind a crate
- * can't strand the player.
+ * A fight that ends when every hostile is down. The objective says how many
+ * are left and its marker follows the nearest one, so a hostile off to the
+ * side or behind cover is easy to find.
  */
-async function fightUntil(d: Director, foes: Actor[], pushedPast: (p: { x: number; z: number }) => boolean): Promise<void> {
-  await d.until(() => foes.every((f) => f.down) || pushedPast(d.player.position));
-  const left = foes.filter((f) => !f.down);
+async function clearHostiles(d: Director, foes: Actor[], hint = ""): Promise<void> {
+  let shown = "";
+  let target: Actor | null = null;
+  let warned = false;
+  await d.until(() => {
+    const alive = foes.filter((f) => !f.down);
+    if (!alive.length) return true;
+    const p = d.player.position;
+    const nearest = alive.reduce((a, b) => (a.position.distanceTo(p) <= b.position.distanceTo(p) ? a : b));
+    const text = `Clear all hostiles · ${alive.length} left${hint ? `. ${hint}` : ""}`;
+    if (text !== shown || nearest !== target) {
+      shown = text;
+      target = nearest;
+      d.objective(text, nearest.position);
+    }
+    if (alive.length === 1 && !warned) {
+      warned = true;
+      void d.vigil("One hostile remaining. Marked.").catch(() => undefined);
+    }
+    return false;
+  });
   d.combat(false);
-  if (!left.length) return;
-  for (const f of left) {
-    f.idle();
-    f.crouching = false;
-    const away = f.position.x < 0 ? -30 : 30;
-    void f.moveTo(f.position.x + away, f.position.z - 12, 5).then(() => d.remove(f));
-  }
-  await d.say("Theo", "They're running! Let them go.");
 }
 
 export const act1: ChapterDef = {
@@ -85,11 +95,7 @@ export const act1: ChapterDef = {
         d.combat(true);
         await d.vigil("Three hostiles ahead. Weapons free.");
         await d.vessan("Rail worker", "Concord! Kill them! Hang them from the cranes!", RAW.yard, { seconds: 2.6 });
-        d.objective(
-          touch ? "Clear the yard: AIM, then FIRE when they stand up" : "Clear the yard: hold right-click to aim, left-click to fire",
-          null,
-        );
-        await fightUntil(d, foes, (p) => p.z < 2);
+        await clearHostiles(d, foes, touch ? "AIM, then FIRE when they stand up" : "Hold right-click to aim, left-click to fire");
         await d.vigil("Hostiles neutralized. Good work, Sergeant.");
         await d.say("Theo", "That's how it's done. Wagons next.");
       },
@@ -123,10 +129,10 @@ export const act1: ChapterDef = {
 
         const foes = enemies(d, ["e2a", "e2b", "e2c"]);
         d.combat(true);
-        d.objective("Push through the wagons toward the shed", d.point("shedApproach"));
+        d.objective("Clear all hostiles · 3 left", foes[0]!.position);
         await d.vigil("Contact. Three more.");
         await d.vessan("Farmer", "Burn their trucks! Leave none of them breathing!", RAW.wagons, { seconds: 2.6 });
-        await fightUntil(d, foes, (p) => p.z < -21 || Math.hypot(p.x - 5, p.z + 24) < 6);
+        await clearHostiles(d, foes);
         await d.say("Theo", "Clear! That's the lot of them, I think.");
       },
     },

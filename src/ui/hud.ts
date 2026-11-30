@@ -54,6 +54,10 @@ export class Hud {
   private subtitle: HTMLElement;
   private detect: HTMLElement;
   private hurt: HTMLElement;
+  private hitDir: HTMLElement;
+  private hitDirTimer = 0;
+  private vitals: HTMLElement;
+  private shownHealth = -1;
   private fadeEl: HTMLElement;
   private modal: HTMLElement;
   private marker: HTMLElement;
@@ -81,6 +85,8 @@ export class Hud {
        <div class="status"></div>
        <div class="detect" aria-hidden="true"><div class="detect-fill"></div><span>WATCHED</span></div>
        <div class="hurt" aria-hidden="true"></div>
+       <div class="hit-dir" aria-hidden="true"><i></i></div>
+       <div class="vitals" aria-hidden="true"><b>VITALS</b><span><i></i></span><em>100</em></div>
        <div class="prompt" hidden></div>
        <div class="subtitle" aria-live="polite" hidden></div>
        <div class="toast" role="status"></div>
@@ -94,6 +100,8 @@ export class Hud {
     this.status = root.querySelector(".status")!;
     this.detect = root.querySelector(".detect")!;
     this.hurt = root.querySelector(".hurt")!;
+    this.hitDir = root.querySelector(".hit-dir")!;
+    this.vitals = root.querySelector(".vitals")!;
     this.prompt = root.querySelector(".prompt")!;
     this.subtitle = root.querySelector(".subtitle")!;
     this.toast = root.querySelector(".toast")!;
@@ -123,8 +131,21 @@ export class Hud {
 
   update(
     dt: number,
-    view: { aiming: boolean; armed: boolean; crouching: boolean; inCover: boolean; detection: number; health: number },
+    view: { aiming: boolean; armed: boolean; crouching: boolean; inCover: boolean; detection: number; health: number; combat?: boolean },
   ): void {
+    // Vitals: shown in a fight or whenever Aren is hurt.
+    const hp = Math.max(0, Math.round(view.health));
+    this.vitals.classList.toggle("is-on", !!view.combat || hp < 100);
+    if (hp !== this.shownHealth) {
+      this.shownHealth = hp;
+      (this.vitals.querySelector("span i") as HTMLElement).style.transform = `scaleX(${(hp / 100).toFixed(3)})`;
+      this.vitals.querySelector("em")!.textContent = String(hp);
+      this.vitals.classList.toggle("is-low", hp < 35);
+    }
+    if (this.hitDirTimer > 0) {
+      this.hitDirTimer -= dt;
+      if (this.hitDirTimer <= 0) this.hitDir.classList.remove("is-on");
+    }
     this.crosshair.classList.toggle("is-aiming", view.aiming && view.armed);
     this.crosshair.hidden = !view.armed;
     const text = view.inCover ? "IN COVER" : view.crouching ? "CROUCHED" : "";
@@ -189,6 +210,15 @@ export class Hud {
     this.toast.textContent = text;
     this.toast.classList.add("is-shown");
     this.toastTimer = seconds;
+  }
+
+  /** A hit from an enemy: a red arc on the edge of the view, pointing where it came from (radians, 0 = ahead, + = right). */
+  hitFrom(angle: number): void {
+    this.hitDir.style.transform = `rotate(${angle}rad)`;
+    this.hitDir.classList.remove("is-on");
+    void this.hitDir.offsetWidth;
+    this.hitDir.classList.add("is-on");
+    this.hitDirTimer = 1.1;
   }
 
   flashHit(): void {

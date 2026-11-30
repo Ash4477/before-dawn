@@ -44,6 +44,8 @@ export interface ActorContext {
   playerPos: THREE.Vector3;
   playerEye: number;
   playerCrouching: boolean;
+  /** Strict stealth: a clear sighting is an instant detection. */
+  stealthStrict?: boolean;
   /** Story difficulty: slower detection, fewer hits. */
   forgiving: boolean;
   /** Vision cones only work during stealth sections. */
@@ -367,9 +369,9 @@ export class Actor {
       if (b.phase === "peek") {
         b.shotTimer -= dt;
         if (b.shotTimer <= 0) {
-          b.shotTimer = 0.9 + Math.random() * 0.8;
+          b.shotTimer = 0.7 + Math.random() * 0.7;
           if (this.canSee(ctx, 1.6, 40)) {
-            let chance = 0.38;
+            let chance = 0.4;
             if (ctx.playerCrouching) chance *= 0.6;
             if (ctx.forgiving) chance *= 0.6;
             ctx.onShot(this, Math.random() < chance);
@@ -414,7 +416,8 @@ export class Actor {
     }
     if (seen) {
       const closeness = 1 - dist / range;
-      const rate = (0.45 + 1.6 * closeness) * (ctx.forgiving ? 0.6 : 1);
+      // Strict: being in clear sight at all gives you away (a beat to react on Story).
+      const rate = ctx.stealthStrict ? (ctx.forgiving ? 2.5 : 8) : (0.45 + 1.6 * closeness) * (ctx.forgiving ? 0.6 : 1);
       v.meter = Math.min(1, v.meter + rate * dt);
       this.face(p.x, p.z);
       if (this.goal && v.meter > 0.35) this.stop();

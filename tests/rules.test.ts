@@ -38,7 +38,10 @@ describe("ending rules from the design doc", () => {
 
 describe("settings and profile", () => {
   it("falls back to defaults on bad input", () => {
-    expect(parseSettings("{nope").difficulty).toBe("story");
+    expect(parseSettings("{nope").difficulty).toBe("soldier");
+    // An old saved default of "story" becomes Soldier; a chosen Story stays.
+    expect(parseSettings(JSON.stringify({ difficulty: "story" })).difficulty).toBe("soldier");
+    expect(parseSettings(JSON.stringify({ difficulty: "story", difficultyChosen: true })).difficulty).toBe("story");
     const s = parseSettings(JSON.stringify({ difficulty: "soldier", sensitivity: 99, volume: -1, quality: "ultra", brightness: 5 }));
     expect(s).toMatchObject({ difficulty: "soldier", sensitivity: 2, volume: 0, quality: "auto", brightness: 1.8 });
     expect(parseSettings(null).brightness).toBe(1);

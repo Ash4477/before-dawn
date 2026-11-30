@@ -58,8 +58,7 @@ async function bootUp(d: Director, boot: BootScreen): Promise<void> {
     await Promise.race([d.wait(seconds), boot.skipped]);
     if (boot.isSkipped) throw SKIP;
   };
-  /** Vigil says it on the glass and out loud; the wait covers whichever runs longer. */
-  const say = (text: string) => Math.max(boot.say(text), d.voice(text) + 0.6);
+  const say = (text: string) => boot.say(text);
   const heartbeat = async (beats: number, bpm: number) => {
     for (let i = 0; i < beats; i++) {
       d.sfx.heartbeat();

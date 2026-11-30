@@ -153,7 +153,6 @@ The generated files are committed, so you only need this to change them. Each sc
 | `build-photoprops.mjs` | Poly Haven glTF downloads | `photoprops.glb` (barrel, stumps, rocks, log, porch furniture) |
 | `build-surfaces.mjs` | Poly Haven texture sets | `public/textures/*.webp` + `surfaces.json` |
 | `build-skies.mjs` | Poly Haven 2K HDRIs | `public/textures/sky/*.webp` + `skies.json` |
-| `build-voice.py` | Piper voice `en_US-amy-medium.onnx` (`pip install piper-tts`) | `public/audio/vigil/*.mp3` + `lines.json`: every `d.vigil(...)` and `boot.say(...)` line, spoken |
 
 Mixamo downloads are FBX; open `/fbx-convert.html` in the dev server, drop the files in, and it saves GLBs with the `mixamorig:` bone prefixes removed. `/charview.html?files=a.glb` previews them. If any generated file is missing, the game falls back to the Quaternius cast, plain surfaces and the painted sky.
 
@@ -163,7 +162,6 @@ Mixamo downloads are FBX; open `/fbx-convert.html` in the dev server, drop the f
 - **Houses, village props, trees and furniture:** [Quaternius](https://quaternius.com) (CC0): *Medieval Village MegaKit*, *Medieval Village Pack*, *Ultimate Nature Pack*, *Survival Pack*, *Ultimate House Interior Pack*. The Concord carbine is from *Modular Sci-Fi Guns* (CC0), repainted.
 - **Surfaces, skies and scanned props:** [Poly Haven](https://polyhaven.com) (CC0): textures, the HDRIs *Kloppenheim 07*, *Bryanston Park Sunrise* and *Rogland Overcast*, and the barrel, stump, moss rocks, dead trunk, table, rocking chair, crate, bucket and lantern models.
 - **"Lee Enfield Rifle (Game-Ready)"** by [Talamander](https://sketchfab.com/toxcrewproductions), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), simplified and re-textured at a smaller size.
-- **Vigil's voice:** [Piper](https://github.com/rhasspy/piper) text-to-speech with the *Amy* voice (en_US, medium).
 - **"radio"** by [photon (that one larry)](https://sketchfab.com/Professor_E12), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), resized.
 
 ## Working on it with ohmygame

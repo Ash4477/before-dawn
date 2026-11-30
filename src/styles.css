@@ -1975,3 +1975,82 @@ kbd {
   background-size: 100% 100%;
   transition: background-size 0.9s linear;
 }
+
+/* ---------- Vitals and hit direction ---------- */
+
+.vitals {
+  position: absolute;
+  left: calc(18px + var(--safe-l));
+  bottom: calc(18px + var(--safe-b));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 10px/1 var(--mono);
+  letter-spacing: 0.18em;
+  color: rgba(255, 210, 200, 0.85);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+.vitals.is-on {
+  opacity: 1;
+}
+.vitals span {
+  position: relative;
+  width: min(180px, 26vw);
+  height: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.vitals span i {
+  position: absolute;
+  inset: 0;
+  background: #e9e3d8;
+  transform-origin: left center;
+  transition: transform 0.25s ease;
+}
+.vitals em {
+  font-style: normal;
+  min-width: 2.4em;
+  color: #fff;
+}
+.vitals.is-low span i {
+  background: var(--red);
+  animation: lost-blink 0.8s steps(2) infinite;
+}
+.vitals.is-low b,
+.vitals.is-low em {
+  color: var(--red);
+}
+.hud-hidden .vitals {
+  display: none;
+}
+
+/* A red arc at the edge of the view, turned toward whoever hit you. */
+.hit-dir {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.hit-dir i {
+  position: absolute;
+  left: -90px;
+  top: calc(-1 * min(38vh, 300px));
+  width: 180px;
+  height: 26px;
+  border-top: 5px solid rgba(255, 40, 30, 0.95);
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  filter: drop-shadow(0 0 8px rgba(255, 30, 20, 0.9));
+}
+.hit-dir.is-on {
+  animation: hit-dir 1.1s ease-out forwards;
+}
+@keyframes hit-dir {
+  0% { opacity: 1; }
+  60% { opacity: 0.8; }
+  100% { opacity: 0; }
+}

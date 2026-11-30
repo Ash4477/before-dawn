@@ -6,8 +6,10 @@ export type Difficulty = "story" | "soldier";
 export type Quality = "auto" | "low" | "high";
 
 export interface Settings {
-  /** Story: combat can't kill you and stealth is more forgiving. Soldier: the design's intended challenge. */
+  /** Story: combat can't kill you and stealth is more forgiving. Soldier (default): the design's intended challenge. */
   difficulty: Difficulty;
+  /** The player picked the difficulty themselves (an untouched old "story" default becomes Soldier). */
+  difficultyChosen: boolean;
   /** Quick-time events complete themselves (accessibility). */
   qteAuto: boolean;
   subtitlesLarge: boolean;
@@ -31,7 +33,8 @@ export const PROFILE_KEY = "before-dawn.profile";
 
 export function defaultSettings(): Settings {
   return {
-    difficulty: "story",
+    difficulty: "soldier",
+    difficultyChosen: false,
     qteAuto: false,
     subtitlesLarge: false,
     sensitivity: 1,
@@ -48,7 +51,9 @@ export function parseSettings(text: string | null): Settings {
   try {
     const raw = JSON.parse(text) as Partial<Settings>;
     return {
-      difficulty: raw.difficulty === "soldier" ? "soldier" : "story",
+      // Story only when the player chose it; earlier versions saved "story" as the default.
+      difficulty: raw.difficulty === "story" && raw.difficultyChosen === true ? "story" : "soldier",
+      difficultyChosen: raw.difficultyChosen === true,
       qteAuto: raw.qteAuto === true,
       subtitlesLarge: raw.subtitlesLarge === true,
       sensitivity: clampNumber(raw.sensitivity, 0.4, 2, base.sensitivity),

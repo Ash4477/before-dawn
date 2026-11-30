@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { Sfx } from "../engine/audio";
 import { FirstPersonCamera } from "../engine/fpcamera";
 import { Viewmodel } from "../engine/viewmodel";
-import { VigilVoice } from "../engine/voice";
 import { Input } from "../engine/input";
 import { PLAYER_LOOK, PLAYER_RADIUS, Player } from "../engine/player";
 import { createBody } from "./models";
@@ -68,8 +67,7 @@ export class Engine implements Director {
   readonly player = new Player();
   readonly hud: Hud;
   readonly sfx = new Sfx();
-  /** Vigil's spoken lines. */
-  private vigilVoice = new VigilVoice(this.sfx);
+
   readonly visor: Visor;
   world!: World;
   chapter: ChapterId = "prologue";
@@ -81,6 +79,8 @@ export class Engine implements Director {
   private viewmodel = new Viewmodel();
   private clearance = 5;
   private uplinkTarget = 1;
+  /** Strict stealth: one clear sighting and you're caught. */
+  private stealthStrict = false;
   private uplinkRate = Infinity;
   private clearanceTick = 0;
   private input: Input;
@@ -111,6 +111,9 @@ export class Engine implements Director {
   private tracer: THREE.Line;
   private tracerTimer = 0;
   private muzzleTimer = 0;
+  private enemyFlash!: THREE.PointLight;
+  private enemyTracer!: THREE.Mesh;
+  private enemyFireTimer = 0;
   private fpsFrames = 0;
   private fpsTime = 0;
   private v = new THREE.Vector3();
@@ -161,6 +164,25 @@ export class Engine implements Director {
     this.tracer.visible = false;
     this.tracer.frustumCulled = false;
     this.scene.add(this.tracer);
+    // Enemy fire: its own flash and a hotter tracer, so you see who's shooting at you.
+    this.enemyFlash = new THREE.PointLight(0xffa860, 0, 9, 2);
+    this.scene.add(this.enemyFlash);
+    // A glowing streak (a 1px line is too thin to notice at speed).
+    this.enemyTracer = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.008, 1, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(1.8, 0.65, 0.2),
+        toneMapped: false,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+      }),
+    );
+    this.enemyTracer.visible = false;
+    this.enemyTracer.frustumCulled = false;
+    this.scene.add(this.enemyTracer);
 
     this.applySettings();
     this.prefs.onChange(() => this.applySettings());
@@ -217,7 +239,6 @@ export class Engine implements Director {
         console.warn("[textures] using procedural surfaces:", e),
       ),
       loadSkyPhotos().catch((e) => console.warn("[sky] using painted skies:", e)),
-      this.vigilVoice.load(),
     ]).then(() => undefined);
     this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -447,7 +468,6 @@ export class Engine implements Director {
         this.cine = null;
         this.lock(false);
         this.uplink(1);
-        this.vigilVoice.stop();
         def.beforeStep?.(this, s.id);
         void this.hud.fade(0, 0.6);
         try {
@@ -564,16 +584,7 @@ export class Engine implements Director {
   vigil(text: string): Promise<void> {
     const stage = this.state.visorStage;
     this.sfx.vigil(stage === "fracture" || stage === "broken");
-    // Spoken too: clean through a whole visor, breaking up once it cracks, small and muffled with the helmet off.
-    const spoken = this.voice(text);
-    const seconds = spoken ? Math.max(spoken + 0.5, Math.min(7, 1.6 + text.length * 0.045)) : undefined;
-    return this.guard(this.hud.say("VIGIL", text, { vigil: true, glitch: stage === "fracture", seconds }));
-  }
-
-  voice(text: string): number {
-    const stage = this.state.visorStage;
-    const mode = stage === "broken" || this.visor.mode !== "visor" ? "distant" : stage === "fracture" || stage === "flicker" ? "breaking" : "clean";
-    return this.vigilVoice.speak(text, mode);
+    return this.guard(this.hud.say("VIGIL", text, { vigil: true, glitch: stage === "fracture" }));
   }
 
   vessan(speaker: string, threat: string, real: string, opts: { seconds?: number } = {}): Promise<void> {
@@ -713,8 +724,9 @@ export class Engine implements Director {
     this.input.setWeaponButtons(armed);
   }
 
-  stealth(on: boolean): void {
+  stealth(on: boolean, opts: { strict?: boolean } = {}): void {
     this.stealthOn = on;
+    this.stealthStrict = on && !!opts.strict;
   }
 
   combat(on: boolean): void {
@@ -917,6 +929,7 @@ export class Engine implements Director {
       playerCrouching: this.player.crouching,
       forgiving: this.prefs.settings.difficulty === "story",
       stealthActive: this.stealthOn && !this.scope.aborted,
+      stealthStrict: this.stealthStrict,
       combatActive: this.combatOn && !this.scope.aborted,
       onShot: (a, hit) => this.enemyShot(a, hit),
     };
@@ -971,6 +984,13 @@ export class Engine implements Director {
       this.muzzleTimer -= dt;
       if (this.muzzleTimer <= 0) this.muzzle.intensity = 0;
     }
+    if (this.enemyFireTimer > 0) {
+      this.enemyFireTimer -= dt;
+      if (this.enemyFireTimer <= 0) {
+        this.enemyFlash.intensity = 0;
+        this.enemyTracer.visible = false;
+      }
+    }
 
     this.hud.update(dt, {
       aiming: this.input.aiming,
@@ -979,6 +999,7 @@ export class Engine implements Director {
       inCover: this.player.inCover,
       detection: this.stealthOn ? detection : 0,
       health: this.player.health,
+      combat: this.combatOn,
     });
   }
 
@@ -1013,23 +1034,48 @@ export class Engine implements Director {
 
   private enemyShot(a: Actor, hit: boolean): void {
     this.sfx.shot(true);
-    const from = this.v.set(a.position.x, 1.5, a.position.z).clone();
-    const to = new THREE.Vector3(
-      this.player.position.x + (hit ? 0 : (Math.random() - 0.5) * 2),
-      1.2 + (hit ? 0 : Math.random()),
-      this.player.position.z + (hit ? 0 : (Math.random() - 0.5) * 2),
-    );
-    this.showTracer(from, to);
+    a.rig.recoil?.();
+    // From the barrel if the body has one (otherwise chest height).
+    const from = a.rig.muzzle ? a.rig.muzzle.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(a.position.x, 1.45, a.position.z);
+    this.enemyFlash.position.copy(from);
+    this.enemyFlash.intensity = 30;
+    // At Aren's head if it hits; past it, close enough to hear, if it misses.
+    const head = this.cam.camera.position;
+    const toHead = head.clone().sub(from);
+    const side = new THREE.Vector3(-toHead.z, 0, toHead.x).normalize();
+    const to = hit
+      ? head.clone().add(new THREE.Vector3(0, -0.25, 0))
+      : head
+          .clone()
+          .addScaledVector(side, (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.8))
+          .add(new THREE.Vector3(0, (Math.random() - 0.3) * 0.7, 0))
+          .addScaledVector(toHead.normalize(), 6);
+    // A short glowing dash partway along the bullet's path (a streak that reaches the camera fills the view).
+    const path = to.clone().sub(from);
+    const length = path.length();
+    path.normalize();
+    const start = from.clone().addScaledVector(path, Math.min(2, length * 0.15));
+    this.enemyTracer.position.copy(start);
+    this.enemyTracer.lookAt(start.clone().add(path));
+    this.enemyTracer.scale.set(1, 1, Math.min(3, length * 0.3));
+    this.enemyTracer.visible = true;
+    this.enemyFireTimer = 0.07;
     if (!hit) {
-      if (Math.random() < 0.4) this.sfx.ricochet();
+      this.sfx.ricochet();
       return;
     }
     this.sfx.hurt();
     this.cam.kick(1);
+    // Where it came from, relative to where Aren is looking.
+    const bearing = Math.atan2(-(a.position.x - this.player.position.x), -(a.position.z - this.player.position.z));
+    let rel = this.cam.yaw - bearing;
+    rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+    this.hud.hitFrom(rel);
     const story = this.prefs.settings.difficulty === "story";
-    this.player.health -= story ? 9 : 14;
+    this.player.health -= story ? 10 : 16;
     this.hurtCooldown = 4;
-    if (story) this.player.health = Math.max(15, this.player.health);
+    // Story keeps Aren alive (the fight still hurts); Soldier doesn't.
+    if (story) this.player.health = Math.max(12, this.player.health);
     else if (this.player.health <= 0) this.failSoon("You were killed. Back to the checkpoint.");
   }
 

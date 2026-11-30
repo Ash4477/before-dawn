@@ -448,7 +448,7 @@ export function createPerson(spec: HumanoidSpec, lib: PeopleLibrary): Rig {
     // The red Vigil lens across the gas mask's eyes.
     lens = new THREE.Mesh(
       new THREE.BoxGeometry(0.15 * s, 0.03 * s, 0.015 * s),
-      new THREE.MeshStandardMaterial({ color: 0x220808, emissive: 0xff1a12, emissiveIntensity: 2.2 }),
+      new THREE.MeshStandardMaterial({ color: 0x220808, emissive: 0xff1a12, emissiveIntensity: 1.1 }),
     );
     lens.position.set(hp.x, hp.y + 0.108 * s, hp.z - 0.15 * s);
     gear(head, lens);

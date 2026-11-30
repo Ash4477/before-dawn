@@ -6,7 +6,7 @@ import { escapeHtml } from "./hud";
 export const CHAPTER_TITLES: Record<ChapterId, { title: string; sub: string }> = {
   prologue: { title: "Prologue", sub: "Boot" },
   act1: { title: "Act 1", sub: "The Believer" },
-  act2: { title: "Act 2", sub: "The Crack" },
+  act2: { title: "Act 2", sub: "Cut Off" },
   act3: { title: "Act 3", sub: "The Truth" },
   memory: { title: "Act 3", sub: "Rewind" },
   act4: { title: "Act 4", sub: "Atonement" },
@@ -88,17 +88,14 @@ export class Menu {
   }
 
   private showChapters(): void {
-    const unlocked = this.prefs.profile.unlocked;
+    // Every act can be played from here, finished or not.
     const list = CHAPTERS.filter((c) => c !== "memory");
     this.show(`<div class="menu-pause">
         <h2>Chapters</h2>
         <nav class="menu-chapters">${list
           .map((c) => {
             const t = CHAPTER_TITLES[c];
-            const open = unlocked.includes(c);
-            return `<button type="button" data-act="${open ? "chapter" : ""}" data-arg="${c}" ${open ? "" : "disabled"}><b>${t.title}</b> ${escapeHtml(
-              t.sub,
-            )}${open ? "" : " · locked"}</button>`;
+            return `<button type="button" data-act="chapter" data-arg="${c}"><b>${t.title}</b> ${escapeHtml(t.sub)}</button>`;
           })
           .join("")}</nav>
         <p class="menu-note">Starting a chapter replaces your current save. Choices from earlier chapters use their defaults.</p>
@@ -121,7 +118,7 @@ export class Menu {
             ["story", "Story"],
             ["soldier", "Soldier"],
           ]),
-          "Story: combat can't kill you, guards are slower to notice",
+          "Soldier: you can be killed. Story: combat can't kill you, guards are slower to notice",
         )}
         ${row("Auto-complete quick-time events", toggle("qteAuto"))}
         ${row("Large subtitles", toggle("subtitlesLarge"))}
@@ -152,7 +149,7 @@ export class Menu {
     if (input instanceof HTMLInputElement && input.type === "checkbox") value = input.checked;
     else if (input instanceof HTMLInputElement && input.type === "range") value = Number(input.value);
     else value = input.value;
-    this.prefs.update({ [key]: value } as Partial<Settings>);
+    this.prefs.update({ [key]: value, ...(key === "difficulty" ? { difficultyChosen: true } : {}) } as Partial<Settings>);
   }
 
   private showCredits(): void {
@@ -168,7 +165,6 @@ export class Menu {
         "Lee Enfield Rifle (Game-Ready)" by Talamander, CC BY 4.0<br>
         "radio" by photon (that one larry), CC BY 4.0<br>
         Concord carbine: Quaternius Modular Sci-Fi Guns (CC0)<br>
-        Vigil's voice: Piper text-to-speech, "Amy" voice<br>
         Sound is synthesized in code.<br><br>
         The Concord, Vessa and everyone in them are fictional.</p>
         <button type="button" data-act="back-title" class="menu-back">Back</button>

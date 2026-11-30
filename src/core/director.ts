@@ -99,8 +99,6 @@ export interface Director {
   say(speaker: string, text: string, opts?: { radio?: boolean; seconds?: number }): Promise<void>;
   /** Vigil speaks; its lines glitch as it breaks down. */
   vigil(text: string): Promise<void>;
-  /** Plays Vigil's recorded voice for a line without a subtitle; returns its length in seconds (0 if none). */
-  voice(text: string): number;
   /**
    * A Vessan speaks. Through a working visor, Vigil "translates" it into
    * `threat`; as the uplink fails the translation breaks up; without the
@@ -141,7 +139,8 @@ export interface Director {
   // Player and camera
   lock(locked: boolean): void;
   armed(armed: boolean): void;
-  stealth(on: boolean): void;
+  /** Stealth on or off. `strict`: one clear sighting and Aren is caught (no meter to hide behind). */
+  stealth(on: boolean, opts?: { strict?: boolean }): void;
   combat(on: boolean): void;
   teleport(p: Point): void;
   cinematic(from: { x: number; y: number; z: number }, lookAt: { x: number; y: number; z: number }, snap?: boolean): void;

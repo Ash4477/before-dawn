@@ -128,8 +128,8 @@ export function at(look: Look, p: Point | { x: number; z: number }, extra: Parti
   return { ...look, x: p.x, z: p.z, yaw: (p as Point).yaw ?? 0, ...extra };
 }
 
-/** Where a companion walks, relative to Aren: to the left and a step ahead, at the edge of the view. */
-const BESIDE = { x: -1.25, z: -0.9 };
+/** Where a companion walks, relative to Aren: off his left shoulder, a little behind (out of the line of fire; a glance left finds them). */
+const BESIDE = { x: -1.6, z: 0.35 };
 
 /**
  * Makes a companion walk beside the player, where a first-person view still
