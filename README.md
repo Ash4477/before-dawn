@@ -1,5 +1,7 @@
 # Before Dawn
 
+![Before Dawn: a rainy night village street in the 3D story game](https://www.adilferoze.tech/previews/before-dawn.webp)
+
 A short first-person story game about a soldier whose combat visor tells him who the enemy is. Through Vigil, the AI in his helmet, the people of Vessa are monsters and their words are threats, until he is cut off inside their post, the uplink fails, and the monsters turn out to be the people keeping him alive. About 40 minutes, three endings. Built for the web first (desktop and phone browsers, landscape), then Android and iOS.
 
 Where it's going: [docs/DIRECTION.md](docs/DIRECTION.md).
